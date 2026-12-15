@@ -1,0 +1,7 @@
+type,currency,amount,due_date,counterparty,note
+receivable,USD,"500,000",2026-10-20,Acme Corp,10월 선적분
+receivable,USD,"320,000",2026-11-28,Globex,
+payable,USD,"180,000",2026-10-31,원자재 공급사,
+payable,JPY,"30,000,000",2026-11-15,부품 공급사(일본),
+forecast_sales,EUR,"250,000",2027-02-15,EuroParts GmbH,1분기 수주 예정
+deposit,USD,"80,000",,,외화예금

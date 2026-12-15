@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>외환 리스크 대시보드</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --surface-2: #f3f2ef;
+  --text: #0b0b0b;
+  --text-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --pos: #2a78d6;          /* 외화 순유입 / 이익 */
+  --neg: #e34948;          /* 외화 순유출 / 손실 */
+  --line: #2a78d6;
+  --track: #cde2fb;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --critical: #d03b3b;
+  --good-text: #006300;
+  --crit-text: #b42626;
+  --accent: #2a78d6;
+  --accent-ink: #ffffff;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --surface-2: #242423;
+    --text: #ffffff; --text-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --pos: #3987e5; --neg: #e66767; --line: #3987e5; --track: #184f95;
+    --good-text: #0ca30c; --crit-text: #f08a8a; --accent: #3987e5;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --surface-2: #242423;
+  --text: #ffffff; --text-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --pos: #3987e5; --neg: #e66767; --line: #3987e5; --track: #184f95;
+  --good-text: #0ca30c; --crit-text: #f08a8a; --accent: #3987e5;
+  --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page); color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 96px; }
+header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 16px; }
+header.top h1 { font-size: 20px; margin: 0; font-weight: 650; }
+.sub { color: var(--text-2); font-size: 13px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
+  padding: 7px 12px; cursor: pointer; font-size: 13px;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.small { padding: 3px 8px; font-size: 12px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.banner {
+  display: none; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); margin-bottom: 16px; font-size: 13px;
+}
+.banner.show { display: flex; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin-top: 5px; }
+.grid { display: grid; gap: 16px; }
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+@media (max-width: 980px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .kpis { grid-template-columns: 1fr; } }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.card h2 { font-size: 15px; margin: 0; font-weight: 620; }
+.card .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.card .desc { color: var(--text-2); font-size: 12.5px; margin: 0 0 12px; }
+.mb { margin-bottom: 16px; }
+.tile .label { color: var(--text-2); font-size: 13px; }
+.tile .value { font-size: 26px; font-weight: 650; margin: 4px 0 2px; letter-spacing: -0.01em; }
+.tile .note { color: var(--muted); font-size: 12.5px; }
+.meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin: 8px 0 6px; }
+.meter > div { height: 100%; border-radius: 4px; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.status svg { flex: none; }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--text-2); font-size: 12px; }
+.chart .muted { fill: var(--muted); font-size: 11.5px; }
+.chart .val { fill: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin: 4px 0 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend i.line { height: 2px; width: 14px; border-radius: 1px; vertical-align: 3px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; cursor: pointer; font-size: 12.5px; color: var(--text-2); }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.tip {
+  position: fixed; pointer-events: none; z-index: 50; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; max-width: 260px;
+}
+.tip b { font-weight: 600; }
+.tip .k { color: var(--text-2); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-2); font-weight: 560; font-size: 12.5px; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.scroll > table { min-width: 620px; }
+.msg .scroll > table { min-width: 0; }
+td { white-space: nowrap; }
+td.wrap { white-space: normal; min-width: 180px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--text-2); white-space: nowrap; }
+.empty { color: var(--muted); padding: 16px 0; text-align: center; font-size: 13px; }
+form.inline { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-items: end; margin-top: 12px; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+input, select, textarea {
+  border: 1px solid var(--border); background: var(--page); border-radius: 7px; padding: 6px 8px; min-width: 0;
+}
+input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+details > summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-top: 10px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--grid); margin-bottom: 8px; }
+.tabs button { border: 0; background: none; padding: 6px 10px; cursor: pointer; color: var(--text-2); border-bottom: 2px solid transparent; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--page);
+  padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; display: none; max-width: calc(100% - 32px);
+}
+/* chat */
+.fab { position: fixed; right: 20px; bottom: 20px; z-index: 40; border-radius: 999px; padding: 11px 18px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+.chat {
+  position: fixed; right: 20px; bottom: 76px; width: min(440px, calc(100vw - 32px)); height: min(640px, calc(100vh - 110px));
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; z-index: 45;
+  display: none; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,.18);
+}
+.chat.open { display: flex; }
+@media (max-width: 520px) { .chat { right: 16px; left: 16px; width: auto; } .fab { right: 16px; } }
+.chat .ch { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--grid); }
+.chat .msgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 8px 11px; border-radius: 10px; font-size: 13.5px; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+.msg.bot { align-self: flex-start; background: var(--surface-2); }
+.msg.bot table { font-size: 12px; margin: 6px 0; }
+.msg.bot th, .msg.bot td { padding: 3px 6px; }
+.msg p { margin: 0 0 6px; } .msg p:last-child { margin: 0; }
+.msg ul { margin: 4px 0; padding-left: 18px; }
+.msg .tools { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.chat form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--grid); }
+.chat textarea { flex: 1; resize: none; height: 42px; }
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggest button { font-size: 12px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media print { .fab, .chat, .actions, details, form.inline { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="company">외환 리스크 대시보드</h1>
+      <div class="sub" id="asof">불러오는 중…</div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-refresh" type="button">새로고침</button>
+      <button class="btn" id="btn-slack" type="button" hidden>Slack으로 요약 보내기</button>
+      <button class="btn" id="btn-theme" type="button" aria-label="화면 테마 전환">테마</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" role="status"></div>
+
+  <section class="grid kpis" aria-label="핵심 지표">
+    <div class="card tile"><div class="label">헤지 후 순노출 (원화 환산)</div><div class="value" id="k-net">–</div><div class="note" id="k-net-note"></div></div>
+    <div class="card tile"><div class="label" id="k-var-label">VaR</div><div class="value" id="k-var">–</div><div class="meter" id="k-meter" hidden><div></div></div><div class="note" id="k-var-note"></div></div>
+    <div class="card tile"><div class="label">최악 스트레스 시나리오</div><div class="value" id="k-stress">–</div><div class="note" id="k-stress-note"></div></div>
+    <div class="card tile"><div class="label">추가 헤지 필요</div><div class="value" id="k-actions">–</div><div class="note" id="k-actions-note"></div></div>
+  </section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="head"><h2>통화별 순노출</h2></div>
+      <p class="desc">헤지 반영 후 · 원화 환산. 양수는 외화가 들어오는 포지션(원화 약세 시 이익), 음수는 나가는 포지션입니다.</p>
+      <div class="legend"><span><i style="background:var(--pos)"></i>순유입</span><span><i style="background:var(--neg)"></i>순유출</span></div>
+      <div class="chart" id="c-exposure" role="img" aria-label="통화별 순노출 막대 차트"></div>
+    </div>
+    <div class="card">
+      <div class="head"><h2>스트레스 테스트</h2></div>
+      <p class="desc">시나리오별 원화 손익 (헤지 후 순노출 기준). 2008·2022형은 대략적인 크기의 스타일화 값입니다.</p>
+      <div class="legend"><span><i style="background:var(--pos)"></i>이익</span><span><i style="background:var(--neg)"></i>손실</span></div>
+      <div class="chart" id="c-stress" role="img" aria-label="스트레스 시나리오별 손익 막대 차트"></div>
+    </div>
+  </section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="head">
+        <h2 id="t-rate">환율 추이</h2>
+        <div class="seg" id="seg-period" role="group" aria-label="기간">
+          <button type="button" data-days="90">3개월</button><button type="button" data-days="180">6개월</button><button type="button" data-days="365" aria-pressed="true">1년</button>
+        </div>
+      </div>
+      <div class="tabs" id="ccy-tabs" role="tablist" aria-label="통화 선택"></div>
+      <p class="desc" id="rate-desc"></p>
+      <div class="chart" id="c-rate" role="img" aria-label="환율 추이 선 차트"></div>
+    </div>
+    <div class="card">
+      <div class="head"><h2 id="t-ladder">만기별 순노출</h2></div>
+      <p class="desc">선택한 통화의 만기 구간별 순노출(외화, 헤지 반영). 결제 시점이 몰린 구간을 확인하세요.</p>
+      <div class="legend"><span><i style="background:var(--pos)"></i>순유입</span><span><i style="background:var(--neg)"></i>순유출</span></div>
+      <div class="chart" id="c-ladder" role="img" aria-label="만기 구간별 순노출 막대 차트"></div>
+    </div>
+  </section>
+
+  <section class="card mb">
+    <div class="head">
+      <h2>헤지 제안</h2>
+      <label class="f" style="flex-direction:row;align-items:center;gap:6px">위험정책 <select id="policy"></select></label>
+    </div>
+    <p class="desc">정책별 만기 구간 목표 헤지비율에 맞춘 추가 헤지량입니다. 실제 체결 전 거래은행 호가를 확인하세요.</p>
+    <div class="scroll"><table id="tbl-rec"></table></div>
+  </section>
+
+  <section class="card mb">
+    <div class="head"><h2>헤지 수단 비교</h2></div>
+    <p class="desc">선물환·통화옵션 매입·환변동보험의 추정 가격과 만기 환율별 원화 결과를 비교합니다 (금리평형·Garman-Kohlhagen 추정).</p>
+    <form class="inline" id="f-compare">
+      <label class="f">통화 <select name="currency" id="cmp-ccy"></select></label>
+      <label class="f">금액 (외화) <input name="amount" type="number" min="0" step="any" required value="100000"></label>
+      <label class="f">방향 <select name="direction"><option value="receive">받을 돈 (수출)</option><option value="pay">줄 돈 (수입)</option></select></label>
+      <label class="f">만기까지 일수 <input name="days" type="number" min="1" max="730" required value="90"></label>
+      <button class="btn primary" type="submit">비교</button>
+    </form>
+    <div id="cmp-out"></div>
+  </section>
+
+  <section class="card mb">
+    <div class="head"><h2>외화 포지션</h2></div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-tab="exp">환노출</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="hdg">헤지 계약</button>
+    </div>
+    <div id="tab-exp">
+      <div class="scroll"><table id="tbl-exp"></table></div>
+      <details><summary>포지션 추가</summary>
+        <form class="inline" id="f-exp">
+          <label class="f">유형 <select name="type" id="exp-type"></select></label>
+          <label class="f">통화 <input name="currency" required maxlength="3" placeholder="USD" pattern="[A-Za-z]{3}"></label>
+          <label class="f">금액 <input name="amount" type="number" min="0" step="any" required></label>
+          <label class="f">결제 예정일 <input name="due_date" type="date"></label>
+          <label class="f">거래처 <input name="counterparty"></label>
+          <label class="f">메모 <input name="note"></label>
+          <button class="btn primary" type="submit">추가</button>
+        </form>
+      </details>
+    </div>
+    <div id="tab-hdg" hidden>
+      <div class="scroll"><table id="tbl-hdg"></table></div>
+      <details><summary>헤지 계약 추가</summary>
+        <form class="inline" id="f-hdg">
+          <label class="f">수단 <select name="instrument"><option value="forward">선물환</option><option value="option">통화옵션</option><option value="fx_insurance">환변동보험</option></select></label>
+          <label class="f">방향 <select name="direction"><option value="sell">외화 매도</option><option value="buy">외화 매입</option></select></label>
+          <label class="f">통화 <input name="currency" required maxlength="3" placeholder="USD" pattern="[A-Za-z]{3}"></label>
+          <label class="f">금액 <input name="amount" type="number" min="0" step="any" required></label>
+          <label class="f">계약환율 <input name="rate" type="number" min="0" step="any" required></label>
+          <label class="f">만기일 <input name="maturity" type="date" required></label>
+          <button class="btn primary" type="submit">추가</button>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="head"><h2>환율 알림</h2><button class="btn small" id="btn-check" type="button">지금 점검</button></div>
+      <div class="scroll"><table id="tbl-alerts"></table></div>
+      <details><summary>알림 추가</summary>
+        <form class="inline" id="f-alert">
+          <label class="f">통화 <input name="currency" required maxlength="3" placeholder="USD" pattern="[A-Za-z]{3}"></label>
+          <label class="f">조건 <select name="condition"><option value="above">이상</option><option value="below">이하</option></select></label>
+          <label class="f">기준 환율 <input name="rate" type="number" min="0" step="any" required></label>
+          <label class="f">메모 <input name="note"></label>
+          <button class="btn primary" type="submit">추가</button>
+        </form>
+      </details>
+    </div>
+    <div class="card">
+      <div class="head"><h2>설정</h2></div>
+      <form class="inline" id="f-settings" style="margin-top:4px">
+        <label class="f">회사명 <input name="company"></label>
+        <label class="f">위험정책 <select name="risk_policy" id="set-policy"></select></label>
+        <label class="f">월 손실한도 (원) <input name="loss_limit_krw" type="number" min="0" step="1"></label>
+        <label class="f">한도 경고 기준 (%) <input name="var_warn_pct" type="number" min="1" max="200"></label>
+        <label class="f">VaR 신뢰수준 <select name="var_confidence"><option value="0.9">90%</option><option value="0.95">95%</option><option value="0.99">99%</option></select></label>
+        <label class="f">VaR 보유기간 (영업일) <input name="var_horizon_days" type="number" min="1" max="250"></label>
+        <label class="f" style="grid-column:1/-1">사업계획 환율 (예: USD=1350, JPY=9.2) <input name="budget_rates"></label>
+        <button class="btn primary" type="submit">저장</button>
+      </form>
+      <p class="desc" style="margin-top:10px">금리 가정·은행 스프레드는 <code>data/config.json</code> 또는 AI 대화로 바꿀 수 있습니다.</p>
+    </div>
+  </section>
+</div>
+
+<button class="btn primary fab" id="fab" type="button" aria-controls="chat" aria-expanded="false">AI에게 묻기</button>
+<div class="chat" id="chat" role="dialog" aria-label="외환 리스크 에이전트">
+  <div class="ch"><b>외환 리스크 에이전트</b>
+    <span><button class="btn small" id="chat-reset" type="button">새 대화</button> <button class="btn small" id="chat-close" type="button" aria-label="닫기">닫기</button></span>
+  </div>
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <form id="f-chat"><textarea id="chat-input" placeholder="예: 엔화 결제대금 헤지 어떻게 할까?" aria-label="메시지"></textarea><button class="btn primary" type="submit" id="chat-send">보내기</button></form>
+</div>
+
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+// ---------- 공통 ----------
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtNum = (v, d = 0) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString("ko-KR", { maximumFractionDigits: d, minimumFractionDigits: 0 }));
+const fmtRate = (v) => v == null ? "–" : (Math.abs(v) >= 100 ? fmtNum(v, 2) : fmtNum(v, 4));
+function fmtWon(v, short = false) {
+  if (v == null || isNaN(v)) return "–";
+  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  if (a >= 1e8) return `${s}${(a / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: a >= 1e10 ? 0 : 2 })}억${short ? "" : " 원"}`;
+  if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString("ko-KR")}만${short ? "" : " 원"}`;
+  return `${s}${Math.round(a).toLocaleString("ko-KR")}${short ? "" : "원"}`;
+}
+const fmtSigned = (v, f) => (v > 0 ? "+" : "") + f(v);
+
+let TOKEN = null;
+try {
+  const u = new URL(location.href);
+  if (u.searchParams.get("token")) { sessionStorage.setItem("fxToken", u.searchParams.get("token")); u.searchParams.delete("token"); history.replaceState(null, "", u); }
+  TOKEN = sessionStorage.getItem("fxToken");
+} catch (_) {}
+
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (TOKEN) headers["X-FX-Token"] = TOKEN;
+  const res = await fetch(path, { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : (opts.method && opts.method !== "GET" ? "{}" : undefined) });
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok) throw new Error((data && data.error) || `요청 실패 (${res.status})`);
+  return data;
+}
+function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), ms); }
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+// 상태 아이콘 (색 + 아이콘 + 라벨)
+const ICON = {
+  good: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--good)"/><path d="M4.8 8.2l2.1 2.1 4.3-4.4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warning: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l7 12.5H1z" fill="var(--warning)"/><path d="M8 6v4" stroke="#0b0b0b" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="12" r="1" fill="#0b0b0b"/></svg>',
+  critical: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--critical)"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+};
+
+// ---------- 툴팁 ----------
+const tip = $("#tip");
+function showTip(html, ev) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - pad;
+  if (y + h > innerHeight - 8) y = ev.clientY - h - pad;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+// ---------- 차트 ----------
+const SVGNS = "http://www.w3.org/2000/svg";
+function niceStep(range, count) {
+  const raw = range / Math.max(1, count), mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+  return (r >= 5 ? 10 : r >= 2 ? 5 : r >= 1 ? 2 : 1) * mag;
+}
+// 한쪽 끝만 둥근(4px) 막대 경로. dir: 'right'|'left'|'up'|'down' = 데이터 끝 방향
+function barPath(x, y, w, h, dir) {
+  const r = Math.min(4, w / 2, h / 2);
+  if (w <= 0 || h <= 0) return "";
+  if (dir === "right") return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+  if (dir === "left") return `M${x + w},${y}H${x + r}Q${x},${y} ${x},${y + r}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w}Z`;
+  if (dir === "up") return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  return `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`;
+}
+function measure(text, size = 12) {
+  const c = measure.c || (measure.c = document.createElement("canvas").getContext("2d"));
+  c.font = `${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  return c.measureText(text).width;
+}
+
+/** 가로 발산형 막대: rows = [{label, value, fmt, tip}] */
+function hbarDiverging(el, rows, { fmt = fmtWon } = {}) {
+  if (!rows.length) { el.innerHTML = '<div class="empty">표시할 데이터가 없습니다.</div>'; return; }
+  const W = el.clientWidth || 500, band = 34, thick = 18, top = 8, bottom = 8;
+  const labelW = Math.min(170, Math.max(...rows.map((r) => measure(r.label))) + 12);
+  const valW = Math.max(...rows.map((r) => measure(fmt(r.value)))) + 10;
+  const plotL = labelW + valW, plotR = W - valW, H = top + bottom + band * rows.length;
+  const maxAbs = Math.max(...rows.map((r) => Math.abs(r.value)), 1);
+  const hasNeg = rows.some((r) => r.value < 0), hasPos = rows.some((r) => r.value > 0);
+  const lo = hasNeg ? -maxAbs : 0, hi = hasPos ? maxAbs : 0;
+  const x = (v) => plotL + ((v - lo) / (hi - lo || 1)) * (plotR - plotL);
+  const x0 = x(0);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  s += `<line x1="${x0}" x2="${x0}" y1="${top - 4}" y2="${H - bottom + 4}" stroke="var(--axis)" stroke-width="1"/>`;
+  rows.forEach((r, i) => {
+    const cy = top + i * band + band / 2, y = cy - thick / 2, xv = x(r.value);
+    const pos = r.value >= 0, w = Math.abs(xv - x0);
+    s += `<g class="row" data-i="${i}"><rect x="0" y="${top + i * band}" width="${W}" height="${band}" fill="transparent"/>`;
+    s += `<text x="0" y="${cy + 4}">${esc(r.label)}</text>`;
+    if (w > 0.5) s += `<path d="${barPath(pos ? x0 : xv, y, w, thick, pos ? "right" : "left")}" fill="var(${pos ? "--pos" : "--neg"})"/>`;
+    const lbl = fmt(r.value);
+    s += pos ? `<text class="val" x="${xv + 6}" y="${cy + 4}">${esc(lbl)}</text>` : `<text class="val" x="${xv - 6}" y="${cy + 4}" text-anchor="end">${esc(lbl)}</text>`;
+    s += `</g>`;
+  });
+  s += `</svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll(".row").forEach((g) => {
+    const r = rows[+g.dataset.i];
+    g.addEventListener("mousemove", (ev) => showTip(r.tip || `<b>${esc(r.label)}</b><br>${esc(fmt(r.value))}`, ev));
+    g.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/** 세로 발산형 막대 (만기 사다리) */
+function columnsDiverging(el, cols, { fmt = (v) => fmtNum(v) } = {}) {
+  if (!cols.length) { el.innerHTML = '<div class="empty">만기 정보가 있는 포지션이 없습니다.</div>'; return; }
+  const W = el.clientWidth || 500, H = 250, top = 22, bottom = 34;
+  const left = 8, right = 8, slot = (W - left - right) / cols.length, thick = Math.min(24, slot * 0.6);
+  const maxAbs = Math.max(...cols.map((c) => Math.abs(c.value)), 1);
+  const hasNeg = cols.some((c) => c.value < 0), hasPos = cols.some((c) => c.value > 0);
+  const lo = hasNeg ? -maxAbs : 0, hi = hasPos ? maxAbs : 0;
+  const y = (v) => top + (1 - (v - lo) / (hi - lo || 1)) * (H - top - bottom);
+  const y0 = y(0);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  s += `<line x1="${left}" x2="${W - right}" y1="${y0}" y2="${y0}" stroke="var(--axis)"/>`;
+  cols.forEach((c, i) => {
+    const cx = left + slot * i + slot / 2, yv = y(c.value), pos = c.value >= 0, h = Math.abs(yv - y0);
+    s += `<g class="col" data-i="${i}"><rect x="${cx - slot / 2}" y="0" width="${slot}" height="${H}" fill="transparent"/>`;
+    if (h > 0.5) s += `<path d="${barPath(cx - thick / 2, pos ? yv : y0, thick, h, pos ? "up" : "down")}" fill="var(${pos ? "--pos" : "--neg"})"/>`;
+    const lbl = fmt(c.value);
+    if (measure(lbl) < slot - 4) s += `<text class="val" x="${cx}" y="${pos ? yv - 6 : yv + 15}" text-anchor="middle">${esc(lbl)}</text>`;
+    s += `<text class="muted" x="${cx}" y="${H - 10}" text-anchor="middle">${esc(c.label)}</text></g>`;
+  });
+  s += `</svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll(".col").forEach((g) => {
+    const c = cols[+g.dataset.i];
+    g.addEventListener("mousemove", (ev) => showTip(c.tip, ev));
+    g.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/** 선 차트 + 기준선 + 십자선 툴팁 */
+function lineChart(el, series, refs, { fmt = fmtRate } = {}) {
+  if (!series.length) { el.innerHTML = '<div class="empty">데이터가 없습니다.</div>'; return; }
+  const W = el.clientWidth || 500, H = 260, top = 14, bottom = 26, left = 52;
+  const vals = series.map((p) => p[1]);
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  const span0 = mx - mn || mx * 0.01;
+  const shown = refs.filter((r) => r.value >= mn - span0 * 0.35 && r.value <= mx + span0 * 0.35);
+  shown.forEach((r) => { mn = Math.min(mn, r.value); mx = Math.max(mx, r.value); });
+  const pad = (mx - mn || mx * 0.01) * 0.08; mn -= pad; mx += pad;
+  const lastLbl = fmt(vals[vals.length - 1]);
+  const refW = Math.max(0, ...shown.map((r) => measure(r.label, 11.5)));
+  const right = Math.max(measure(lastLbl) + 16, refW + 8);
+  const n = series.length;
+  const x = (i) => left + (i / (n - 1 || 1)) * (W - left - right);
+  const y = (v) => top + (1 - (v - mn) / (mx - mn)) * (H - top - bottom);
+  const step = niceStep(mx - mn, 4);
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  for (let t = Math.ceil(mn / step) * step; t <= mx; t += step) {
+    s += `<line x1="${left}" x2="${W - right}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/>`;
+    s += `<text class="muted" x="${left - 8}" y="${y(t) + 4}" text-anchor="end">${esc(fmt(+t.toPrecision(10)))}</text>`;
+  }
+  // x 축: 월 경계
+  let lastM = "";
+  const ticks = [];
+  series.forEach((p, i) => { const m = p[0].slice(0, 7); if (m !== lastM) { ticks.push([i, m]); lastM = m; } });
+  const every = Math.ceil(ticks.length / Math.max(2, Math.floor((W - left - right) / 70)));
+  ticks.forEach(([i, m], k) => { if (k % every === 0 && i > 0) s += `<text class="muted" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(+m.slice(5) === 1 ? m.slice(0, 4) : +m.slice(5) + "월")}</text>`; });
+  s += `<line x1="${left}" x2="${W - right}" y1="${H - bottom}" y2="${H - bottom}" stroke="var(--axis)"/>`;
+  // 기준선 (사업계획 환율, 알림)
+  shown.forEach((r) => {
+    s += `<line x1="${left}" x2="${W - right}" y1="${y(r.value)}" y2="${y(r.value)}" stroke="var(${r.kind === "budget" ? "--text-2" : "--muted"})" stroke-width="1" ${r.kind === "alert" ? 'stroke-dasharray="4 3"' : ""}/>`;
+    s += `<text class="muted" x="${W - right + 6}" y="${y(r.value) + 4}">${esc(r.label)}</text>`;
+  });
+  const d = series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  s += `<path d="${d}L${x(n - 1)},${H - bottom}L${x(0)},${H - bottom}Z" fill="var(--line)" opacity="0.10"/>`;
+  s += `<path d="${d}" fill="none" stroke="var(--line)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  s += `<circle cx="${x(n - 1)}" cy="${y(vals[n - 1])}" r="4" fill="var(--line)" stroke="var(--surface)" stroke-width="2"/>`;
+  if (!shown.some((r) => Math.abs(y(r.value) - y(vals[n - 1])) < 14)) s += `<text class="val" x="${x(n - 1) + 8}" y="${y(vals[n - 1]) + 4}">${esc(lastLbl)}</text>`;
+  s += `<g class="xh" visibility="hidden"><line y1="${top}" y2="${H - bottom}" stroke="var(--axis)"/><circle r="4" fill="var(--line)" stroke="var(--surface)" stroke-width="2"/></g>`;
+  s += `<rect class="hit" x="${left}" y="0" width="${W - left - right}" height="${H}" fill="transparent"/></svg>`;
+  el.innerHTML = s;
+  const svg = el.querySelector("svg"), xh = el.querySelector(".xh"), ln = xh.querySelector("line"), dot = xh.querySelector("circle");
+  el.querySelector(".hit").addEventListener("mousemove", (ev) => {
+    const b = svg.getBoundingClientRect(), px = ((ev.clientX - b.left) / b.width) * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((px - left) / (W - left - right)) * (n - 1))));
+    ln.setAttribute("x1", x(i)); ln.setAttribute("x2", x(i)); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(vals[i]));
+    xh.setAttribute("visibility", "visible");
+    const chg = ((vals[i] / vals[0] - 1) * 100).toFixed(2);
+    showTip(`<b>${esc(series[i][0])}</b><br>${esc(fmt(vals[i]))}원 <span class="k">(기간 시작 대비 ${chg > 0 ? "+" : ""}${chg}%)</span>`, ev);
+  });
+  el.querySelector(".hit").addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); hideTip(); });
+}
+
+// ---------- 상태 ----------
+const S = { data: null, ccy: null, days: 365, hist: null };
+const BUCKET_ORDER = ["만기 경과", "1개월 이내", "1~3개월", "3~6개월", "6~12개월", "1년 초과", "만기 없음"];
+const INSTR = { forward: "선물환", option: "통화옵션", fx_insurance: "환변동보험" };
+
+async function load() {
+  try {
+    S.data = await api("/api/dashboard");
+  } catch (e) {
+    setBanner("critical", e.message); return;
+  }
+  render();
+}
+
+function setBanner(level, html) {
+  const b = $("#banner");
+  if (!level) { b.classList.remove("show"); return; }
+  b.innerHTML = `${ICON[level]}<div>${html}</div>`; b.classList.add("show");
+}
+
+function render() {
+  const D = S.data, cfg = D.config, sm = D.summary, exp = sm.exposure || {};
+  $("#company").textContent = `${cfg.company} 외환 리스크`;
+  document.title = `${cfg.company} 외환 리스크`;
+  const srcs = Object.values(exp.rate_sources || {});
+  const srcName = { koreaexim: "한국수출입은행 매매기준율", frankfurter: "ECB 기준(Frankfurter)", "offline-sample": "샘플 데이터" };
+  $("#asof").textContent = `${new Date().toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" })} 기준 · 환율 출처: ${[...new Set(srcs)].map((s) => srcName[s] || s).join(", ") || "–"}`;
+  if (srcs.includes("offline-sample")) setBanner("warning", "<b>샘플 환율 데이터로 계산한 결과입니다.</b> 환율 API에 연결되지 않아 재현용 합성 데이터를 사용했습니다. 실제 의사결정에 쓰지 마세요.");
+  else setBanner(null);
+  $("#btn-slack").hidden = !D.slack_available;
+  $("#fab").hidden = false;
+
+  renderKpis();
+  const by = exp.by_currency || {};
+  const ccys = Object.keys(by);
+  if (!S.ccy || !ccys.includes(S.ccy)) S.ccy = ccys.includes("USD") ? "USD" : ccys[0] || null;
+  drawBars();
+
+  // 통화 탭
+  const tabs = $("#ccy-tabs");
+  tabs.innerHTML = ccys.map((c) => `<button type="button" role="tab" aria-selected="${c === S.ccy}" data-ccy="${esc(c)}">${esc(c)}</button>`).join("");
+  tabs.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { S.ccy = b.dataset.ccy; tabs.querySelectorAll("button").forEach((x) => x.setAttribute("aria-selected", x === b)); renderLadder(); loadHistory(); }));
+  renderLadder();
+  loadHistory();
+
+  renderRec(sm.recommend);
+  renderPositions();
+  renderAlerts();
+  renderSettings();
+  const cmp = $("#cmp-ccy"), prev = cmp.value;
+  const rates = Object.keys(cfg.interest_rates || {}).filter((c) => c !== "KRW");
+  cmp.innerHTML = [...new Set([...ccys, ...rates])].filter((c) => rates.includes(c)).map((c) => `<option>${esc(c)}</option>`).join("");
+  cmp.value = prev || (rates.includes(S.ccy) ? S.ccy : cmp.value);
+}
+
+function drawBars() {
+  const sm = S.data.summary, by = (sm.exposure || {}).by_currency || {};
+  // 통화별 순노출
+  hbarDiverging($("#c-exposure"), Object.entries(by).map(([c, d]) => ({
+    label: c, value: d.net_after_hedge_krw || 0,
+    tip: `<b>${esc(c)}</b><br>헤지 후 순노출 ${esc(fmtNum(d.net_after_hedge))} ${esc(c)}<br>원화 환산 ${esc(fmtWon(d.net_after_hedge_krw))}<br><span class="k">유입 ${esc(fmtNum(d.inflow))} · 유출 ${esc(fmtNum(d.outflow))} · 헤지 ${esc(fmtNum(d.hedged))}</span><br><span class="k">현물 ${esc(fmtRate(d.spot))}원 · 헤지비율 ${Math.round(d.hedge_ratio * 100)}%</span>` +
+      (d.pnl_vs_budget_krw != null ? `<br><span class="k">사업계획 환율 대비 ${esc(fmtSigned(d.pnl_vs_budget_krw, fmtWon))}</span>` : ""),
+  })).sort((a, b) => b.value - a.value), { fmt: (v) => fmtWon(v) });
+
+  // 스트레스
+  hbarDiverging($("#c-stress"), (sm.stress || []).map((s) => ({
+    label: s.scenario, value: s.pnl_krw,
+    tip: `<b>${esc(s.scenario)}</b><br>합계 ${esc(fmtSigned(s.pnl_krw, fmtWon))}<br>` + Object.entries(s.by_currency).map(([c, v]) => `<span class="k">${esc(c)} ${esc(fmtSigned(v, fmtWon))}</span>`).join("<br>"),
+  })).sort((a, b) => b.value - a.value), { fmt: (v) => fmtSigned(v, (x) => fmtWon(x)) });
+}
+
+function renderKpis() {
+  const D = S.data, cfg = D.config, sm = D.summary, exp = sm.exposure || {};
+  const by = exp.by_currency || {};
+  $("#k-net").textContent = exp.by_currency ? fmtWon(exp.total_net_krw) : "–";
+  const n = Object.keys(by).length;
+  $("#k-net-note").textContent = n ? `${n}개 통화 · 포지션 ${D.positions.exposures.length}건, 헤지 ${D.positions.hedges.length}건` : "등록된 포지션이 없습니다";
+
+  const v = sm.var || {};
+  const meter = $("#k-meter");
+  if (v.historical_var_krw != null) {
+    $("#k-var-label").textContent = `VaR (${Math.round(v.confidence * 100)}%, ${v.horizon_days}영업일)`;
+    $("#k-var").textContent = fmtWon(v.historical_var_krw);
+    if (v.var_to_limit_pct != null) {
+      const pct = v.var_to_limit_pct, warn = cfg.var_warn_pct || 80;
+      const lvl = pct >= 100 ? "critical" : pct >= warn ? "warning" : "good";
+      const color = { good: "var(--accent)", warning: "var(--warning)", critical: "var(--critical)" }[lvl];
+      meter.hidden = false;
+      meter.firstElementChild.style.width = Math.min(100, pct) + "%";
+      meter.firstElementChild.style.background = color;
+      meter.setAttribute("role", "meter"); meter.setAttribute("aria-valuenow", pct); meter.setAttribute("aria-valuemin", 0); meter.setAttribute("aria-valuemax", 100);
+      meter.setAttribute("aria-label", "손실한도 대비 VaR");
+      const txt = { good: "한도 이내", warning: `경고 기준(${warn}%) 초과`, critical: "한도 초과" }[lvl];
+      $("#k-var-note").innerHTML = `<span class="status">${ICON[lvl]}${esc(txt)} · 손실한도 ${esc(fmtWon(v.loss_limit_krw))}의 ${pct}%</span>`;
+    } else {
+      meter.hidden = true;
+      $("#k-var-note").textContent = `모수적 ${fmtWon(v.parametric_var_krw)} · 손실한도를 설정하면 한도 대비 비율을 보여줍니다`;
+    }
+  } else {
+    $("#k-var").textContent = "–"; meter.hidden = true; $("#k-var-note").textContent = v.message || v.error || "";
+  }
+
+  const st = sm.stress || [];
+  if (st.length) {
+    const w = st[0];
+    $("#k-stress").textContent = fmtSigned(w.pnl_krw, fmtWon);
+    $("#k-stress-note").textContent = w.scenario;
+  } else { $("#k-stress").textContent = "–"; $("#k-stress-note").textContent = ""; }
+
+  const acts = ((sm.recommend || {}).actions || []).filter((a) => a.status === "추가 헤지 필요");
+  const over = ((sm.recommend || {}).actions || []).filter((a) => a.status.startsWith("과다"));
+  $("#k-actions").textContent = sm.recommend ? `${acts.length}건` : "–";
+  $("#k-actions-note").textContent = sm.recommend ? `${sm.recommend.policy_label} 정책 기준` + (over.length ? ` · 과다 헤지 ${over.length}건` : "") : "";
+}
+
+function renderLadder() {
+  const by = ((S.data.summary.exposure || {}).by_currency || {})[S.ccy];
+  $("#t-ladder").textContent = S.ccy ? `${S.ccy} 만기별 순노출` : "만기별 순노출";
+  if (!by) { columnsDiverging($("#c-ladder"), []); return; }
+  const cols = BUCKET_ORDER.filter((b) => b in by.by_bucket).map((b) => ({
+    label: b, value: by.by_bucket[b],
+    tip: `<b>${esc(S.ccy)} · ${esc(b)}</b><br>순노출 ${esc(fmtNum(by.by_bucket[b]))} ${esc(S.ccy)}<br><span class="k">원화 환산 약 ${esc(fmtWon(by.by_bucket[b] * (by.spot || 0)))}</span>`,
+  }));
+  const compact = (v) => { const a = Math.abs(v), s = v < 0 ? "-" : ""; return a >= 1e6 ? `${s}${+(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M` : a >= 1e3 ? `${s}${Math.round(a / 1e3)}K` : `${s}${Math.round(a)}`; };
+  columnsDiverging($("#c-ladder"), cols, { fmt: compact });
+}
+
+async function loadHistory() {
+  if (!S.ccy) { lineChart($("#c-rate"), [], []); return; }
+  const ccy = S.ccy;
+  $("#t-rate").textContent = `${ccy}/KRW 환율 추이`;
+  try {
+    const h = await api(`/api/history?currency=${encodeURIComponent(ccy)}&days=${S.days}`);
+    if (ccy !== S.ccy) return;
+    S.hist = h;
+    drawRate();
+  } catch (e) { $("#c-rate").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function drawRate() {
+  const h = S.hist; if (!h) return;
+  const cfg = S.data.config, refs = [];
+  const b = (cfg.budget_rates || {})[h.currency];
+  if (b) refs.push({ value: +b, label: `사업계획 ${fmtRate(+b)}`, kind: "budget" });
+  S.data.alerts.filter((a) => a.active && a.currency === h.currency).forEach((a) => refs.push({ value: a.rate, label: `알림 ${a.condition === "above" ? "≥" : "≤"}${fmtRate(a.rate)}`, kind: "alert" }));
+  const vals = h.series.map((p) => p[1]);
+  const first = vals[0], last = vals[vals.length - 1];
+  const src = { "offline-sample": "샘플 데이터", frankfurter: "ECB 기준(Frankfurter)" }[h.source] || h.source;
+  $("#rate-desc").textContent = vals.length ? `기간 변동 ${fmtSigned(+((last / first - 1) * 100).toFixed(2), (v) => v + "%")} · 고가 ${fmtRate(Math.max(...vals))} · 저가 ${fmtRate(Math.min(...vals))} · 출처 ${src}. 실선은 사업계획 환율, 점선은 활성 알림입니다.` : "";
+  lineChart($("#c-rate"), h.series, refs);
+}
+
+function renderRec(rec) {
+  const sel = $("#policy");
+  sel.innerHTML = Object.entries(S.data.policies).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  sel.value = rec ? rec.policy : S.data.config.risk_policy;
+  const t = $("#tbl-rec");
+  if (!rec || !rec.actions.length) { t.innerHTML = `<tr><td class="empty">만기가 있는 포지션이 없습니다.</td></tr>`; return; }
+  t.innerHTML = `<thead><tr><th>통화</th><th>만기</th><th class="num">순노출</th><th class="num">기존 헤지</th><th class="num">목표비율</th><th class="num">추가 필요</th><th>조치</th></tr></thead><tbody>` +
+    rec.actions.map((a) => {
+      const lvl = a.status === "목표 충족" ? "good" : a.status.startsWith("과다") ? "critical" : "warning";
+      return `<tr><td>${esc(a.currency)}</td><td>${esc(a.bucket)}</td><td class="num">${fmtNum(a.net_exposure_fc)}</td><td class="num">${fmtNum(a.existing_hedge_fc)}</td><td class="num">${Math.round(a.target_ratio * 100)}%</td><td class="num">${fmtNum(Math.abs(a.additional_fc))}</td><td><span class="status">${ICON[lvl]}${esc(a.action !== "-" ? a.action : a.status)}</span></td></tr>`;
+    }).join("") + "</tbody>";
+}
+
+function renderPositions() {
+  const P = S.data.positions;
+  $("#exp-type").innerHTML = Object.entries(S.data.exposure_types).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  const del = (id) => `<button class="btn small" data-del="${esc(id)}" type="button" aria-label="삭제">삭제</button>`;
+  $("#tbl-exp").innerHTML = P.exposures.length ? `<thead><tr><th>유형</th><th>통화</th><th class="num">금액</th><th>결제 예정일</th><th>거래처</th><th>메모</th><th></th></tr></thead><tbody>` +
+    P.exposures.slice().sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999")).map((e) =>
+      `<tr><td><span class="pill">${esc(e.type_label)}</span></td><td>${esc(e.currency)}</td><td class="num">${fmtNum(e.amount, 2)}</td><td>${esc(e.due_date || "–")}</td><td>${esc(e.counterparty)}</td><td class="wrap">${esc(e.note)}</td><td>${del(e.id)}</td></tr>`).join("") + "</tbody>"
+    : `<tr><td class="empty">등록된 포지션이 없습니다. 아래에서 추가하거나 <code>fxagent import</code>로 CSV를 불러오세요.</td></tr>`;
+  $("#tbl-hdg").innerHTML = P.hedges.length ? `<thead><tr><th>수단</th><th>방향</th><th>통화</th><th class="num">금액</th><th class="num">계약환율</th><th>만기</th><th></th></tr></thead><tbody>` +
+    P.hedges.map((h) => `<tr><td>${esc(INSTR[h.instrument] || h.instrument)}</td><td>${h.direction === "sell" ? "외화 매도" : "외화 매입"}</td><td>${esc(h.currency)}</td><td class="num">${fmtNum(h.amount, 2)}</td><td class="num">${fmtRate(h.rate)}</td><td>${esc(h.maturity)}</td><td>${del(h.id)}</td></tr>`).join("") + "</tbody>"
+    : `<tr><td class="empty">등록된 헤지 계약이 없습니다.</td></tr>`;
+  document.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("이 항목을 삭제할까요?")) return;
+    try { await api(`/api/positions/${b.dataset.del}`, { method: "DELETE" }); toast("삭제했습니다"); load(); } catch (e) { toast(e.message); }
+  }));
+}
+
+function renderAlerts() {
+  const A = S.data.alerts;
+  $("#tbl-alerts").innerHTML = A.length ? `<thead><tr><th>통화</th><th>조건</th><th>메모</th><th>상태</th><th></th></tr></thead><tbody>` +
+    A.map((a) => `<tr><td>${esc(a.currency)}</td><td>${a.condition === "above" ? "≥" : "≤"} ${fmtRate(a.rate)}</td><td class="wrap">${esc(a.note)}</td><td>${a.active ? '<span class="pill">대기 중</span>' : `<span class="status">${ICON.warning}발동 ${esc((a.triggered_at || "").replace("T", " ").slice(0, 16))}</span>`}</td><td><button class="btn small" data-adel="${esc(a.id)}" type="button">삭제</button></td></tr>`).join("") + "</tbody>"
+    : `<tr><td class="empty">등록된 알림이 없습니다.</td></tr>`;
+  document.querySelectorAll("[data-adel]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/api/alerts/${b.dataset.adel}`, { method: "DELETE" }); load(); } catch (e) { toast(e.message); }
+  }));
+}
+
+function renderSettings() {
+  const cfg = S.data.config, f = $("#f-settings");
+  $("#set-policy").innerHTML = Object.entries(S.data.policies).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
+  f.company.value = cfg.company; f.risk_policy.value = cfg.risk_policy;
+  f.loss_limit_krw.value = cfg.loss_limit_krw ?? ""; f.var_warn_pct.value = cfg.var_warn_pct ?? "";
+  f.var_confidence.value = String(cfg.var_confidence); f.var_horizon_days.value = cfg.var_horizon_days;
+  f.budget_rates.value = Object.entries(cfg.budget_rates || {}).map(([k, v]) => `${k}=${v}`).join(", ");
+}
+
+function renderCompare(r) {
+  const row = (name, rate, extra) => `<tr><td>${name}</td><td class="num">${rate}</td><td class="wrap">${extra}</td></tr>`;
+  const o = r.option, f = r.forward, ins = r.fx_insurance;
+  let h = `<div class="scroll" style="margin-top:14px"><table><thead><tr><th>수단</th><th class="num">환율</th><th>비용·특징</th></tr></thead><tbody>` +
+    row("현물 (참고)", fmtRate(r.spot), "지금 환율") +
+    row("선물환", fmtRate(f.rate), `현물 대비 ${esc(fmtSigned(f.carry_vs_spot_krw, fmtWon))} · ${esc(f.note)}`) +
+    row(`통화옵션 (${esc(o.type)})`, `행사가 ${fmtRate(o.strike)}`, `프리미엄 ${esc(fmtWon(o.premium_krw))} (${o.premium_pct}%) · ${esc(o.note)}`) +
+    row("환변동보험 (추정)", fmtRate(ins.rate_estimate), esc(ins.note)) + `</tbody></table></div>`;
+  h += `<h3 style="font-size:13.5px;margin:16px 0 4px">만기 환율별 원화 결과</h3><div class="scroll"><table><thead><tr><th class="num">만기 환율</th><th class="num">헤지 안 함</th><th class="num">선물환</th><th class="num">옵션</th></tr></thead><tbody>` +
+    r.scenario_payoff.map((p) => {
+      const best = Math.max(p.unhedged_krw, p.forward_krw, p.option_krw);
+      const c = (v) => `<td class="num"${v === best ? ' style="font-weight:650"' : ""}>${esc(fmtWon(v))}</td>`;
+      return `<tr><td class="num">${fmtRate(p.rate_at_maturity)}</td>${c(p.unhedged_krw)}${c(p.forward_krw)}${c(p.option_krw)}</tr>`;
+    }).join("") + `</tbody></table></div><p class="desc" style="margin-top:8px">굵은 값이 해당 환율에서 가장 유리한 결과입니다. 가정: 원화 금리 ${(r.assumptions.r_krw * 100).toFixed(2)}%, ${esc(r.currency)} 금리 ${(r.assumptions.r_fc * 100).toFixed(2)}%, 변동성 ${(r.assumptions.vol * 100).toFixed(1)}%.</p>`;
+  $("#cmp-out").innerHTML = h;
+}
+
+// ---------- 이벤트 ----------
+const formData = (f) => Object.fromEntries(new FormData(f).entries());
+$("#btn-refresh").addEventListener("click", load);
+$("#seg-period").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  S.days = +b.dataset.days; $("#seg-period").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); loadHistory();
+}));
+$("#policy").addEventListener("change", async (e) => {
+  try { renderRec(await api(`/api/recommend?policy=${encodeURIComponent(e.target.value)}`)); } catch (err) { toast(err.message); }
+});
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
+  $("#tab-exp").hidden = b.dataset.tab !== "exp"; $("#tab-hdg").hidden = b.dataset.tab !== "hdg";
+}));
+function submitter(sel, path, after) {
+  $(sel).addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = ev.target.querySelector("button[type=submit]"); btn.disabled = true;
+    try { const r = await api(path, { method: "POST", body: formData(ev.target) }); await after(r, ev.target); } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+  });
+}
+submitter("#f-exp", "/api/exposures", (r, f) => { f.reset(); toast("포지션을 추가했습니다"); return load(); });
+submitter("#f-hdg", "/api/hedges", (r, f) => { f.reset(); toast("헤지 계약을 추가했습니다"); return load(); });
+submitter("#f-alert", "/api/alerts", (r, f) => { f.reset(); toast("알림을 추가했습니다"); return load(); });
+submitter("#f-compare", "/api/compare", (r) => renderCompare(r));
+$("#f-settings").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target, budget = {};
+  for (const part of f.budget_rates.value.split(/[,\n]/)) {
+    const m = part.trim().match(/^([A-Za-z]{3})\s*[=:]\s*([\d.,]+)$/);
+    if (m) budget[m[1].toUpperCase()] = parseFloat(m[2].replace(/,/g, ""));
+    else if (part.trim()) { toast(`사업계획 환율 형식을 확인하세요: ${part.trim()}`); return; }
+  }
+  const body = {
+    company: f.company.value.trim() || "우리회사", risk_policy: f.risk_policy.value,
+    loss_limit_krw: f.loss_limit_krw.value ? +f.loss_limit_krw.value : null,
+    var_warn_pct: f.var_warn_pct.value ? +f.var_warn_pct.value : 80,
+    var_confidence: +f.var_confidence.value, var_horizon_days: +f.var_horizon_days.value || 20,
+    budget_rates: budget,
+  };
+  try {
+    await api("/api/settings", { method: "POST", body });
+    toast("설정을 저장했습니다"); load();
+  } catch (e) { toast(e.message); }
+});
+$("#btn-check").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/alerts/check", { method: "POST" });
+    toast(r.triggered.length ? `알림 ${r.triggered.length}건 발동: ` + r.triggered.map((a) => `${a.currency} ${fmtRate(a.current_rate)}`).join(", ") : "발동된 알림이 없습니다", 4000);
+    load();
+  } catch (e) { toast(e.message); }
+});
+$("#btn-slack").addEventListener("click", async (ev) => {
+  ev.target.disabled = true;
+  try { await api("/api/slack/report", { method: "POST" }); toast("Slack으로 요약을 보냈습니다"); } catch (e) { toast(e.message, 4000); } finally { ev.target.disabled = false; }
+});
+$("#btn-theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("fxTheme", root.dataset.theme); } catch (_) {}
+});
+try { const t = localStorage.getItem("fxTheme"); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+
+let resizeT;
+let lastW = 0;
+new ResizeObserver((entries) => {
+  const w = Math.round(entries[0].contentRect.width);
+  if (w === lastW) return;
+  lastW = w; clearTimeout(resizeT);
+  // 차트만 다시 그린다 (입력 중인 폼은 건드리지 않음)
+  resizeT = setTimeout(() => { if (S.data) { drawBars(); renderLadder(); drawRate(); } }, 150);
+}).observe($(".wrap"));
+
+// ---------- 채팅 ----------
+function md(text) {
+  // 최소한의 마크다운: 표, 목록, 굵게, 제목, 문단
+  const lines = esc(text).split("\n"), out = [];
+  let list = false, table = [];
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const flushTable = () => {
+    if (!table.length) return;
+    const rows = table.filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r)).map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim())));
+    out.push(`<div class="scroll"><table><thead><tr>${rows[0].map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+    table = [];
+  };
+  for (const l of lines) {
+    if (/^\s*\|.*\|\s*$/.test(l)) { table.push(l); continue; } else flushTable();
+    const li = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (li) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(li[1])}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    const h = l.match(/^#{1,4}\s+(.*)$/);
+    if (h) out.push(`<p><b>${inline(h[1])}</b></p>`);
+    else if (l.trim()) out.push(`<p>${inline(l)}</p>`);
+  }
+  flushTable(); if (list) out.push("</ul>");
+  return out.join("");
+}
+const TOOL_KO = { get_fx_rates: "환율 조회", get_market_summary: "시장 요약", list_positions: "포지션 조회", add_exposure: "포지션 등록", add_hedge: "헤지 등록", remove_position: "포지션 삭제", get_exposure_report: "노출 집계", calculate_var: "VaR 계산", run_stress_test: "스트레스 테스트", compare_hedge_instruments: "헤지 수단 비교", recommend_hedge_plan: "헤지 제안", get_settings: "설정 조회", update_settings: "설정 변경", manage_alert: "알림 관리", send_slack_message: "Slack 전송" };
+const MUTATING = new Set(["add_exposure", "add_hedge", "remove_position", "update_settings", "manage_alert"]);
+function addMsg(role, html) { const d = document.createElement("div"); d.className = `msg ${role}`; d.innerHTML = html; $("#msgs").appendChild(d); $("#msgs").scrollTop = 1e9; return d; }
+function chatIntro() {
+  $("#msgs").innerHTML = "";
+  if (!S.data || !S.data.agent_available) { addMsg("bot", "<p>AI 대화를 쓰려면 서버를 <code>ANTHROPIC_API_KEY</code> 환경변수와 함께 실행하세요. 대시보드 기능은 키 없이도 동작합니다.</p>"); return; }
+  const d = addMsg("bot", "<p>포지션 등록, 위험 분석, 헤지 상담을 도와드립니다.</p>");
+  const s = document.createElement("div"); s.className = "suggest";
+  ["지금 환리스크 요약해줘", "헤지를 얼마나 더 해야 해?", "원화가 8% 강세면 손익은?", "엔화 결제대금 선물환이랑 옵션 비교해줘"].forEach((q) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn small"; b.textContent = q;
+    b.addEventListener("click", () => { $("#chat-input").value = q; $("#f-chat").requestSubmit(); }); s.appendChild(b);
+  });
+  d.appendChild(s);
+}
+$("#fab").addEventListener("click", () => {
+  const c = $("#chat"), open = !c.classList.contains("open");
+  c.classList.toggle("open", open); $("#fab").setAttribute("aria-expanded", open);
+  if (open && !$("#msgs").children.length) chatIntro();
+  if (open) $("#chat-input").focus();
+});
+$("#chat-close").addEventListener("click", () => { $("#chat").classList.remove("open"); $("#fab").setAttribute("aria-expanded", false); });
+$("#chat-reset").addEventListener("click", async () => { try { await api("/api/chat/reset", { method: "POST" }); } catch (_) {} chatIntro(); });
+$("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#f-chat").requestSubmit(); } });
+$("#f-chat").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const input = $("#chat-input"), text = input.value.trim();
+  if (!text) return;
+  input.value = ""; addMsg("user", esc(text));
+  const wait = addMsg("bot", '<p class="tools">분석 중…</p>');
+  $("#chat-send").disabled = true;
+  try {
+    const r = await api("/api/chat", { method: "POST", body: { message: text } });
+    const used = [...new Set(r.tools)].map((t) => TOOL_KO[t] || t);
+    wait.innerHTML = (used.length ? `<div class="tools">사용한 도구: ${esc(used.join(", "))}</div>` : "") + md(r.answer || "(응답 없음)");
+    if (r.tools.some((t) => MUTATING.has(t))) load();
+  } catch (e) { wait.innerHTML = `<p>${esc(e.message)}</p>`; }
+  finally { $("#chat-send").disabled = false; $("#msgs").scrollTop = 1e9; }
+});
+
+load();
+</script>
+</body>
+</html>

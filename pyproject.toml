@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fx-risk-agent"
+version = "0.1.0"
+description = "중소기업 외환 리스크 관리 에이전트 (Claude 기반)"
+requires-python = ">=3.10"
+dependencies = ["anthropic>=1.8", "numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+fxagent = "fxagent.cli:main"
+
+[tool.setuptools]
+packages = ["fxagent"]
+
+[tool.setuptools.package-data]
+fxagent = ["static/*.html"]
