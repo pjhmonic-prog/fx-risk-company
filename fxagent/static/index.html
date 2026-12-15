@@ -57,7 +57,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 96px; }
+body > .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 96px; }
 header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 16px; }
 header.top h1 { font-size: 20px; margin: 0; font-weight: 650; }
 .sub { color: var(--text-2); font-size: 13px; }
@@ -136,6 +136,21 @@ details > summary { cursor: pointer; color: var(--text-2); font-size: 13px; marg
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--grid); margin-bottom: 8px; }
 .tabs button { border: 0; background: none; padding: 6px 10px; cursor: pointer; color: var(--text-2); border-bottom: 2px solid transparent; }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+[hidden] { display: none !important; }
+/* 고객 포털 */
+.pgrid { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
+@media (max-width: 760px) { .pgrid { grid-template-columns: 1fr; } }
+.doc { font-size: 14px; line-height: 1.65; max-width: 860px; }
+.doc p { margin: 0 0 8px; } .doc ul { margin: 4px 0 10px; padding-left: 20px; }
+.doc .h { font-size: 15px; margin: 16px 0 6px; }
+.doc .q { color: var(--text-2); border-left: 3px solid var(--grid); padding-left: 10px; font-size: 13px; }
+.doc hr, .msg hr { border: 0; border-top: 1px solid var(--grid); margin: 12px 0; }
+.rlist { display: flex; flex-direction: column; gap: 6px; }
+.rlist button { text-align: left; border: 1px solid var(--border); background: var(--page); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.rlist button[aria-pressed="true"] { border-color: var(--accent); }
+.rlist small { color: var(--muted); display: block; }
+.answer { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.answer .qq { color: var(--text-2); font-size: 12.5px; margin-bottom: 4px; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--page);
   padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; display: none; max-width: calc(100% - 32px);
@@ -182,6 +197,20 @@ details > summary { cursor: pointer; color: var(--text-2); font-size: 13px; marg
   </header>
 
   <div class="banner" id="banner" role="status"></div>
+
+  <section class="card mb" id="portal" hidden aria-label="자문 리포트와 문의 답변">
+    <div class="head"><h2 id="portal-title">자문 리포트</h2><span class="pill" id="portal-plan"></span></div>
+    <p class="desc" id="portal-desc"></p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-ptab="reports">자문 리포트</button>
+      <button type="button" role="tab" aria-selected="false" data-ptab="answers">문의 답변</button>
+    </div>
+    <div id="ptab-reports" class="grid pgrid">
+      <div class="rlist" id="report-list"></div>
+      <div class="doc" id="report-view"></div>
+    </div>
+    <div id="ptab-answers" hidden></div>
+  </section>
 
   <section class="grid kpis" aria-label="핵심 지표">
     <div class="card tile"><div class="label">헤지 후 순노출 (원화 환산)</div><div class="value" id="k-net">–</div><div class="note" id="k-net-note"></div></div>
@@ -548,6 +577,7 @@ function render() {
   else setBanner(null);
   $("#btn-slack").hidden = !D.slack_available;
   $("#fab").hidden = false;
+  renderPortal();
 
   renderKpis();
   const by = exp.by_currency || {};
@@ -807,6 +837,41 @@ new ResizeObserver((entries) => {
   resizeT = setTimeout(() => { if (S.data) { drawBars(); renderLadder(); drawRate(); } }, 150);
 }).observe($(".wrap"));
 
+// ---------- 고객 포털 ----------
+function renderPortal() {
+  const P = S.data.portal;
+  if (!P) return;
+  $("#portal").hidden = false;
+  $("#portal-plan").textContent = P.plan;
+  $("#portal-title").textContent = `${P.provider} 자문 리포트`;
+  $("#portal-desc").textContent = P.advisory
+    ? "담당 대표가 검토·승인한 리포트만 게시됩니다. AI 직원이 분석·작성하고 대표가 최종 확인합니다."
+    : "현재 요금제는 대시보드만 제공합니다. 프로 요금제로 바꾸면 대표가 검토한 정기 자문 리포트를 받아볼 수 있습니다.";
+  $("#chat .ch b").textContent = `${P.provider} 고객지원 (AI)`;
+  const list = $("#report-list");
+  list.innerHTML = P.reports.length
+    ? P.reports.map((r, i) => `<button type="button" data-rid="${esc(r.id)}" aria-pressed="${i === 0}">${esc(r.title)}<small>${esc(r.delivered_at.slice(0, 10))}</small></button>`).join("")
+    : `<div class="empty">아직 게시된 리포트가 없습니다.</div>`;
+  if (P.reports.length && !S.reportShown) showReport(P.reports[0].id);
+  if (!P.reports.length) $("#report-view").innerHTML = "";
+  const ans = $("#ptab-answers");
+  ans.innerHTML = P.messages.length
+    ? P.messages.map((m) => `<div class="answer"><div class="qq">문의: ${esc(m.question)} · ${esc(m.at.slice(0, 10))}</div><div class="doc">${md(m.answer)}</div></div>`).join("")
+    : `<div class="empty">아직 받은 답변이 없습니다. 오른쪽 아래 'AI에게 묻기'로 문의하면, 필요한 경우 대표가 직접 답변합니다.</div>`;
+}
+async function showReport(id) {
+  S.reportShown = id;
+  document.querySelectorAll("#report-list button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.rid === id));
+  try { const r = await api(`/api/reports/${encodeURIComponent(id)}`); $("#report-view").innerHTML = md(r.body); }
+  catch (e) { $("#report-view").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$("#report-list").addEventListener("click", (e) => { const b = e.target.closest("button[data-rid]"); if (b) showReport(b.dataset.rid); });
+document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-ptab]").forEach((x) => x.setAttribute("aria-selected", x === b));
+  $("#ptab-reports").hidden = b.dataset.ptab !== "reports";
+  $("#ptab-answers").hidden = b.dataset.ptab !== "answers";
+}));
+
 // ---------- 채팅 ----------
 function md(text) {
   // 최소한의 마크다운: 표, 목록, 굵게, 제목, 문단
@@ -825,7 +890,9 @@ function md(text) {
     if (li) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(li[1])}</li>`); continue; }
     if (list) { out.push("</ul>"); list = false; }
     const h = l.match(/^#{1,4}\s+(.*)$/);
-    if (h) out.push(`<p><b>${inline(h[1])}</b></p>`);
+    if (/^\s*-{3,}\s*$/.test(l)) out.push("<hr>");
+    else if (/^&gt;\s?/.test(l)) out.push(`<p class="q">${inline(l.replace(/^&gt;\s?/, ""))}</p>`);
+    else if (h) out.push(`<p class="h"><b>${inline(h[1])}</b></p>`);
     else if (l.trim()) out.push(`<p>${inline(l)}</p>`);
   }
   flushTable(); if (list) out.push("</ul>");

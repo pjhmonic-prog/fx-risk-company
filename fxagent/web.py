@@ -200,7 +200,10 @@ class Dashboard:
         return {"reset": True}
 
 
-def make_handler(app: Dashboard, token: str | None):
+def make_handler(app: Dashboard | None, token: str | None, resolve=None):
+    """app: 단일 대시보드. resolve(handler) 를 주면 요청마다 대상 대시보드를 고른다(None 이면 403).
+    resolve 는 인증까지 책임진다 (멀티 테넌트 서버용)."""
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "fxagent"
 
@@ -255,10 +258,11 @@ def make_handler(app: Dashboard, token: str | None):
             path = url.path
             if method in ("GET", "HEAD") and not path.startswith("/api/"):
                 return self._static(path)
-            if not self._authorized():
+            target = resolve(self) if resolve else (app if self._authorized() else None)
+            if target is None:
                 return self._json(403, {"error": "접근이 허용되지 않습니다. 토큰 또는 접속 주소를 확인하세요."})
             try:
-                result = self._route(method, path, parse_qs(url.query))
+                result = self._route(target, method, path, parse_qs(url.query))
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
             except (KeyError, TypeError) as e:
@@ -270,7 +274,7 @@ def make_handler(app: Dashboard, token: str | None):
                 return self._json(500, {"error": "서버 내부 오류가 발생했습니다."})
             self._json(200, result)
 
-        def _route(self, method: str, path: str, q: dict):
+        def _route(self, app, method: str, path: str, q: dict):
             m = re.fullmatch(r"/api/(positions|alerts)/([0-9a-f]{1,32})", path)
             if method == "DELETE" and m:
                 return app.remove_position(m[2]) if m[1] == "positions" else app.remove_alert(m[2])
@@ -291,6 +295,9 @@ def make_handler(app: Dashboard, token: str | None):
             }
             fn = routes.get((method, path))
             if fn is None:
+                extra = getattr(app, "extra_route", None)
+                if extra is not None:
+                    return extra(method, path, q, self._body)
                 raise ApiError(404, "없는 경로입니다.")
             return fn()
 

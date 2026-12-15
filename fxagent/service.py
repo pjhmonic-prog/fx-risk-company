@@ -29,6 +29,20 @@ DEFAULT_CONFIG = {
 }
 
 
+SOURCE_LABELS = {"koreaexim": "한국수출입은행", "frankfurter": "ECB 기준(Frankfurter)",
+                 "offline-sample": "샘플 데이터(offline-sample, 실제 시세 아님)"}
+
+
+def _fmt_sources(sources) -> str:
+    """{"USD": "koreaexim", ...} → "USD·JPY: 한국수출입은행" 처럼 읽기 쉽게."""
+    if not isinstance(sources, dict):
+        return str(sources)
+    by: dict[str, list[str]] = {}
+    for ccy, src in sources.items():
+        by.setdefault(src, []).append(ccy)
+    return "; ".join(f"{'·'.join(sorted(c))}: {SOURCE_LABELS.get(src, src)}" for src, c in by.items())
+
+
 class FXService:
     def __init__(self, data_dir: str | Path = "data", provider: RateProvider | None = None):
         self.dir = Path(data_dir)
@@ -244,7 +258,7 @@ class FXService:
         for c, d in exp["by_currency"].items():
             lines.append(f"| {c} | {d['inflow']:,.0f} | {d['outflow']:,.0f} | {d['hedged']:,.0f} | "
                          f"{d['net_after_hedge']:,.0f} | {d['spot'] or '-'} | {d['net_after_hedge_krw'] or 0:,.0f} |")
-        lines += ["", f"환율 출처: {exp['rate_sources']}", ""]
+        lines += ["", f"환율 출처: {_fmt_sources(exp['rate_sources'])}", ""]
 
         v = summary["var"]
         if "historical_var_krw" in v:
@@ -252,7 +266,7 @@ class FXService:
                       f"- 신뢰수준 {v['confidence']:.0%}, 보유기간 {v['horizon_days']}영업일",
                       f"- 역사적 VaR: **{v['historical_var_krw']:,}원** / 모수적 VaR: {v['parametric_var_krw']:,}원",
                       f"- Expected Shortfall: {v['expected_shortfall_krw']:,}원",
-                      f"- 데이터: {v['data_sources']} ({v['observations']}일)"]
+                      f"- 데이터: {_fmt_sources(v['data_sources'])} ({v['observations']}일)"]
             if "var_to_limit_pct" in v:
                 lines.append(f"- 손실한도 대비 VaR: {v['var_to_limit_pct']}%")
             lines.append("")

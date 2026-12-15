@@ -82,18 +82,29 @@ class CompanyStore:
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "clients").mkdir(exist_ok=True)
         self._tlock = threading.RLock()
+        self._depth = threading.local()
 
     # ---------- 저수준 ----------
     @contextlib.contextmanager
     def locked(self):
-        """스레드 + 프로세스 간 배타 잠금."""
+        """스레드 + 프로세스 간 배타 잠금. 같은 스레드에서 다시 들어와도 된다(재진입)."""
         with self._tlock:
-            with open(self.root / ".lock", "a+") as fh:
-                if fcntl:
-                    fcntl.flock(fh, fcntl.LOCK_EX)
+            depth = getattr(self._depth, "n", 0)
+            if depth:
+                self._depth.n = depth + 1
                 try:
                     yield
                 finally:
+                    self._depth.n = depth
+                return
+            with open(self.root / ".lock", "a+") as fh:
+                if fcntl:
+                    fcntl.flock(fh, fcntl.LOCK_EX)
+                self._depth.n = 1
+                try:
+                    yield
+                finally:
+                    self._depth.n = 0
                     if fcntl:
                         fcntl.flock(fh, fcntl.LOCK_UN)
 

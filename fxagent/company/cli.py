@@ -1,5 +1,6 @@
 """1인 외환 리스크 자문사 운영 CLI.
 
+  fxcompany setup --name 상호 --owner 이름  회사 설정
   fxcompany status                         회사 현황 (고객사, 승인 대기, 매출, AI 비용)
   fxcompany client add ID 이름 [--plan pro] [--csv 파일 | --demo] [--slack-env 환경변수명]
   fxcompany client list | token ID | set ID --plan basic
@@ -48,7 +49,8 @@ def _office(args) -> Office:
 def cmd_status(args) -> int:
     off = _office(args)
     ov = off.overview()
-    print(f"■ {ov['company']['name']}  (대표 {ov['company']['owner']})  AI 직원: {'가동' if ov['ai_enabled'] else '정형 모드(API 키 없음)'}")
+    owner = ov['company']['owner']
+    print(f"■ {ov['company']['name']}" + (f"  (대표 {owner})" if owner != "대표" else "") + f"  AI 직원: {'가동' if ov['ai_enabled'] else '정형 모드(API 키 없음)'}")
     print(f"  고객사 {len(ov['clients'])}곳 · 월 구독 매출 {ov['mrr_krw']:,}원 · 이번 달 AI 비용 약 {round(ov['ai_cost']['total_krw']):,}원")
     p = ov["pending"]
     print(f"  승인 대기 {p['total']}건: " + ", ".join(f"{INBOX_KINDS[k]} {n}" for k, n in p["by_kind"].items()))
@@ -62,6 +64,20 @@ def cmd_status(args) -> int:
         print("\n  진행 중: " + ", ".join(t["title"] for t in ov["tasks"]["running"]))
     if ov["tasks"]["failed_recent"]:
         print("  최근 실패: " + "; ".join(f"{t['title']} ({t['error']})" for t in ov["tasks"]["failed_recent"][:3]))
+    return 0
+
+
+def cmd_setup(args) -> int:
+    store = CompanyStore(args.root)
+    changes = {k: v for k, v in {"name": args.name, "owner": args.owner}.items() if v}
+    if args.pro_fee is not None:
+        plans = store.company["plans"]
+        plans["pro"]["monthly_fee"] = args.pro_fee
+        changes["plans"] = plans
+    co = store.update_company(changes) if changes else store.company
+    scheduler.ensure_schedule(store)
+    print(f"회사: {co['name']} · 대표: {co['owner']} · 요금제: "
+          + ", ".join(f"{p['label']} {p['monthly_fee']:,}원" for p in co["plans"].values()))
     return 0
 
 
@@ -258,6 +274,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status").set_defaults(fn=cmd_status)
+    su = sub.add_parser("setup", help="회사 이름·대표·요금 설정")
+    su.add_argument("--name")
+    su.add_argument("--owner")
+    su.add_argument("--pro-fee", type=int, help="프로 요금제 월 요금(원)")
+    su.set_defaults(fn=cmd_setup)
 
     c = sub.add_parser("client")
     csub = c.add_subparsers(dest="action", required=True)

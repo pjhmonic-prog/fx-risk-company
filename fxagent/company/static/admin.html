@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>대표 콘솔</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --surface-2: #f3f2ef;
+  --text: #0b0b0b;
+  --text-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --pos: #2a78d6;          /* 외화 순유입 / 이익 */
+  --neg: #e34948;          /* 외화 순유출 / 손실 */
+  --line: #2a78d6;
+  --track: #cde2fb;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --critical: #d03b3b;
+  --good-text: #006300;
+  --crit-text: #b42626;
+  --accent: #2a78d6;
+  --accent-ink: #ffffff;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --surface-2: #242423;
+    --text: #ffffff; --text-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --pos: #3987e5; --neg: #e66767; --line: #3987e5; --track: #184f95;
+    --good-text: #0ca30c; --crit-text: #f08a8a; --accent: #3987e5;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --surface-2: #242423;
+  --text: #ffffff; --text-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --pos: #3987e5; --neg: #e66767; --line: #3987e5; --track: #184f95;
+  --good-text: #0ca30c; --crit-text: #f08a8a; --accent: #3987e5;
+  --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page); color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+body > .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 96px; }
+header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 16px; }
+header.top h1 { font-size: 20px; margin: 0; font-weight: 650; }
+.sub { color: var(--text-2); font-size: 13px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
+  padding: 7px 12px; cursor: pointer; font-size: 13px;
+}
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.small { padding: 3px 8px; font-size: 12px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.banner {
+  display: none; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); margin-bottom: 16px; font-size: 13px;
+}
+.banner.show { display: flex; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin-top: 5px; }
+.grid { display: grid; gap: 16px; }
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+@media (max-width: 980px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .kpis { grid-template-columns: 1fr; } }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.card h2 { font-size: 15px; margin: 0; font-weight: 620; }
+.card .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.card .desc { color: var(--text-2); font-size: 12.5px; margin: 0 0 12px; }
+.mb { margin-bottom: 16px; }
+.tile .label { color: var(--text-2); font-size: 13px; }
+.tile .value { font-size: 26px; font-weight: 650; margin: 4px 0 2px; letter-spacing: -0.01em; }
+.tile .note { color: var(--muted); font-size: 12.5px; }
+.meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin: 8px 0 6px; }
+.meter > div { height: 100%; border-radius: 4px; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.status svg { flex: none; }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--text-2); font-size: 12px; }
+.chart .muted { fill: var(--muted); font-size: 11.5px; }
+.chart .val { fill: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin: 4px 0 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend i.line { height: 2px; width: 14px; border-radius: 1px; vertical-align: 3px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; cursor: pointer; font-size: 12.5px; color: var(--text-2); }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.tip {
+  position: fixed; pointer-events: none; z-index: 50; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; max-width: 260px;
+}
+.tip b { font-weight: 600; }
+.tip .k { color: var(--text-2); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-2); font-weight: 560; font-size: 12.5px; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.scroll > table { min-width: 620px; }
+.msg .scroll > table { min-width: 0; }
+td { white-space: nowrap; }
+td.wrap { white-space: normal; min-width: 180px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); color: var(--text-2); white-space: nowrap; }
+.empty { color: var(--muted); padding: 16px 0; text-align: center; font-size: 13px; }
+form.inline { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-items: end; margin-top: 12px; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+input, select, textarea {
+  border: 1px solid var(--border); background: var(--page); border-radius: 7px; padding: 6px 8px; min-width: 0;
+}
+input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+details > summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-top: 10px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--grid); margin-bottom: 8px; }
+.tabs button { border: 0; background: none; padding: 6px 10px; cursor: pointer; color: var(--text-2); border-bottom: 2px solid transparent; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+[hidden] { display: none !important; }
+/* 고객 포털 */
+.pgrid { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
+@media (max-width: 760px) { .pgrid { grid-template-columns: 1fr; } }
+.doc { font-size: 14px; line-height: 1.65; max-width: 860px; }
+.doc p { margin: 0 0 8px; } .doc ul { margin: 4px 0 10px; padding-left: 20px; }
+.doc .h { font-size: 15px; margin: 16px 0 6px; }
+.doc .q { color: var(--text-2); border-left: 3px solid var(--grid); padding-left: 10px; font-size: 13px; }
+.doc hr, .msg hr { border: 0; border-top: 1px solid var(--grid); margin: 12px 0; }
+.rlist { display: flex; flex-direction: column; gap: 6px; }
+.rlist button { text-align: left; border: 1px solid var(--border); background: var(--page); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.rlist button[aria-pressed="true"] { border-color: var(--accent); }
+.rlist small { color: var(--muted); display: block; }
+.answer { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.answer .qq { color: var(--text-2); font-size: 12.5px; margin-bottom: 4px; }
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--page);
+  padding: 8px 14px; border-radius: 8px; font-size: 13px; z-index: 60; display: none; max-width: calc(100% - 32px);
+}
+[hidden] { display: none !important; }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
+.inboxgrid { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); margin-bottom: 16px; }
+@media (max-width: 980px) { .three { grid-template-columns: 1fr; } .inboxgrid { grid-template-columns: 1fr; } }
+.ilist { display: flex; flex-direction: column; gap: 6px; max-height: 640px; overflow-y: auto; }
+.ilist button { text-align: left; border: 1px solid var(--border); background: var(--page); border-radius: 8px; padding: 8px 10px; cursor: pointer; display: grid; gap: 2px; }
+.ilist button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
+.ilist .t { font-weight: 560; }
+.ilist .m { color: var(--muted); font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.doc { font-size: 14px; line-height: 1.65; }
+.doc p { margin: 0 0 8px; } .doc ul { margin: 4px 0 10px; padding-left: 20px; }
+.doc .h { font-size: 15px; margin: 14px 0 6px; }
+.doc .q { color: var(--text-2); border-left: 3px solid var(--grid); padding-left: 10px; font-size: 13px; }
+.doc hr { border: 0; border-top: 1px solid var(--grid); margin: 12px 0; }
+.doc .scroll > table { min-width: 0; }
+.box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: var(--page); font-size: 13px; }
+.box ul { margin: 4px 0 0; padding-left: 18px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+textarea.big { width: 100%; min-height: 360px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+textarea.mid { width: 100%; min-height: 90px; }
+.token { font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
+.staff .name { font-weight: 600; } .staff .s { color: var(--text-2); font-size: 12.5px; margin: 2px 0 6px; }
+.staff .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.feed { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; font-size: 13px; }
+.feed li { padding: 6px 0; border-bottom: 1px solid var(--grid); display: grid; grid-template-columns: 92px 1fr; gap: 8px; }
+.feed .w { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.feed .a { color: var(--text-2); font-size: 12px; }
+.two .scroll > table { min-width: 0; }
+.two td { white-space: normal; }
+.two td .btn { white-space: nowrap; }
+.switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="title">대표 콘솔</h1>
+      <div class="sub" id="sub">불러오는 중…</div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-refresh" type="button">새로고침</button>
+      <button class="btn" id="btn-brief" type="button">아침 브리핑 지금 받기</button>
+      <button class="btn" id="btn-theme" type="button" aria-label="화면 테마 전환">테마</button>
+    </div>
+  </header>
+  <div class="banner" id="banner" role="status"></div>
+
+  <section class="grid kpis" aria-label="핵심 지표">
+    <div class="card tile"><div class="label">승인 대기</div><div class="value" id="k-pending">–</div><div class="note" id="k-pending-note"></div></div>
+    <div class="card tile"><div class="label">고객사</div><div class="value" id="k-clients">–</div><div class="note" id="k-clients-note"></div></div>
+    <div class="card tile"><div class="label">월 구독 매출</div><div class="value" id="k-mrr">–</div><div class="note" id="k-mrr-note"></div></div>
+    <div class="card tile"><div class="label">이번 달 AI 비용 (추정)</div><div class="value" id="k-cost">–</div><div class="note" id="k-cost-note"></div></div>
+  </section>
+
+  <section class="grid inboxgrid">
+    <div class="card">
+      <div class="head"><h2>승인함</h2><span class="pill" id="inbox-count">0</span></div>
+      <p class="desc">고객에게 나가는 자문과 답변은 여기서 승인해야 발송됩니다.</p>
+      <div class="ilist" id="inbox"></div>
+      <details><summary>최근 처리한 항목</summary><div class="ilist" id="decided" style="margin-top:8px"></div></details>
+    </div>
+    <div class="card" id="detail"><div class="empty">왼쪽에서 항목을 고르세요.</div></div>
+  </section>
+
+  <section class="card mb">
+    <div class="head"><h2>고객사</h2></div>
+    <p class="desc">헤지 후 순노출과 VaR는 각 고객사가 등록한 포지션 기준입니다. 리포트 작성을 지시하면 AI 직원이 분석·작성·검토 후 승인함에 올립니다.</p>
+    <div class="scroll"><table id="tbl-clients"></table></div>
+    <details><summary>고객사 추가</summary>
+      <form class="inline" id="f-client">
+        <label class="f">ID (영문 소문자) <input name="id" required pattern="[a-z0-9][a-z0-9-]{1,30}" placeholder="acme-trading"></label>
+        <label class="f">회사명 <input name="name" required></label>
+        <label class="f">요금제 <select name="plan" id="plan-select"></select></label>
+        <label class="f">담당자 연락처 <input name="contact"></label>
+        <label class="f">Slack 웹훅 환경변수명 <input name="slack_webhook_env" placeholder="SLACK_WEBHOOK_ACME"></label>
+        <label class="switch"><input type="checkbox" name="demo"> 예시 포지션 넣기</label>
+        <button class="btn primary" type="submit">추가</button>
+      </form>
+    </details>
+    <div class="box" id="token-box" hidden></div>
+  </section>
+
+  <section class="card mb">
+    <div class="head"><h2>AI 직원</h2></div>
+    <p class="desc">이번 달 업무 횟수와 추정 비용입니다. 실제 청구액은 Anthropic 콘솔에서 확인하세요.</p>
+    <div class="grid three" id="staff" style="margin-bottom:0"></div>
+  </section>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="head"><h2>업무 일정</h2></div>
+      <p class="desc">한국 시간 기준. 서버를 <code>--scheduler</code>로 띄우거나 cron에서 <code>fxcompany run-due</code>를 실행해야 돕니다.</p>
+      <div class="scroll"><table id="tbl-schedule"></table></div>
+    </div>
+    <div class="card">
+      <div class="head"><h2>업무 기록</h2></div>
+      <p class="desc">AI 직원이 처리 중이거나 최근 끝낸 업무입니다.</p>
+      <div class="scroll"><table id="tbl-tasks"></table></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="head"><h2>활동 로그</h2></div>
+    <ul class="feed" id="feed"></ul>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function fmtWon(v) {
+  if (v == null || isNaN(v)) return "–";
+  const a = Math.abs(v), s = v < 0 ? "-" : "";
+  if (a >= 1e8) return `${s}${(a / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}억 원`;
+  if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString("ko-KR")}만 원`;
+  return `${s}${Math.round(a).toLocaleString("ko-KR")}원`;
+}
+const ICON = {
+  good: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--good)"/><path d="M4.8 8.2l2.1 2.1 4.3-4.4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warning: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l7 12.5H1z" fill="var(--warning)"/><path d="M8 6v4" stroke="#0b0b0b" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="12" r="1" fill="#0b0b0b"/></svg>',
+  critical: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--critical)"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  neutral: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--muted)" stroke-width="2"/></svg>',
+};
+const status = (level, label) => `<span class="status">${ICON[level]}${esc(label)}</span>`;
+function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), ms); }
+
+let TOKEN = null;
+try {
+  const u = new URL(location.href);
+  if (u.searchParams.get("token")) { sessionStorage.setItem("fxOwnerToken", u.searchParams.get("token")); u.searchParams.delete("token"); history.replaceState(null, "", u); }
+  TOKEN = sessionStorage.getItem("fxOwnerToken");
+} catch (_) {}
+
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (TOKEN) headers["X-FX-Token"] = TOKEN;
+  const res = await fetch("/admin/api" + path, { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : (opts.method && opts.method !== "GET" ? "{}" : undefined) });
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok) throw new Error((data && data.error) || `요청 실패 (${res.status})`);
+  return data;
+}
+
+function md(text) {
+  const lines = esc(text).split("\n"), out = [];
+  let list = false, table = [];
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const flushTable = () => {
+    if (!table.length) return;
+    const rows = table.filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r)).map((r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim())));
+    out.push(`<div class="scroll"><table><thead><tr>${rows[0].map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+    table = [];
+  };
+  for (const l of lines) {
+    if (/^\s*\|.*\|\s*$/.test(l)) { table.push(l); continue; } else flushTable();
+    const li = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
+    if (li && !/^\s*-{3,}\s*$/.test(l)) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(li[1])}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    const h = l.match(/^#{1,4}\s+(.*)$/);
+    if (/^\s*-{3,}\s*$/.test(l)) out.push("<hr>");
+    else if (/^&gt;\s?/.test(l)) out.push(`<p class="q">${inline(l.replace(/^&gt;\s?/, ""))}</p>`);
+    else if (h) out.push(`<p class="h"><b>${inline(h[1])}</b></p>`);
+    else if (l.trim()) out.push(`<p>${inline(l)}</p>`);
+  }
+  flushTable(); if (list) out.push("</ul>");
+  return out.join("");
+}
+
+const PRI = { urgent: ["critical", "긴급"], high: ["warning", "높음"], normal: ["neutral", "보통"], low: ["neutral", "낮음"] };
+const ROLE = { analyst: "애널리스트", writer: "작성자", reviewer: "검토자", support: "고객지원", chief: "비서실장", system: "시스템", owner: "대표", scheduler: "스케줄러" };
+const TASK_ST = { queued: ["neutral", "대기"], running: ["warning", "진행 중"], done: ["good", "완료"], failed: ["critical", "실패"] };
+const S = { data: null, sel: null, item: null, editing: false };
+
+async function load() {
+  try { S.data = await api("/overview"); }
+  catch (e) {
+    $("#banner").innerHTML = `${ICON.critical}<div>${esc(e.message)} — 서버 시작 때 출력된 대표 콘솔 주소(토큰 포함)로 접속하세요.</div>`;
+    $("#banner").classList.add("show"); return;
+  }
+  render();
+  clearTimeout(load._t);
+  if (S.data.tasks.running.length) load._t = setTimeout(load, 5000);
+}
+
+function render() {
+  const D = S.data;
+  $("#title").textContent = `${D.company.name} 대표 콘솔`;
+  document.title = `${D.company.name} 대표 콘솔`;
+  $("#sub").innerHTML = `${new Date().toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" })} · AI 직원 ${D.ai_enabled ? status("good", "가동 중") : status("warning", "정형 모드 (ANTHROPIC_API_KEY 없음)")}`;
+  const b = $("#banner");
+  if (D.tasks.failed_recent.length) { b.innerHTML = `${ICON.warning}<div>최근 실패한 업무가 ${D.tasks.failed_recent.length}건 있습니다: ${esc(D.tasks.failed_recent[0].title)} — ${esc(D.tasks.failed_recent[0].error || "")}</div>`; b.classList.add("show"); }
+  else b.classList.remove("show");
+
+  const urgent = D.inbox.filter((i) => i.priority === "urgent").length, attn = D.inbox.filter((i) => i.needs_attention).length;
+  $("#k-pending").textContent = `${D.pending.total}건`;
+  $("#k-pending-note").textContent = D.pending.total ? `긴급 ${urgent} · 검토 미통과 ${attn}` : "처리할 항목이 없습니다";
+  const pro = D.clients.filter((c) => c.advisory).length;
+  $("#k-clients").textContent = `${D.clients.length}곳`;
+  $("#k-clients-note").textContent = `자문 요금제 ${pro} · 대시보드 전용 ${D.clients.length - pro}`;
+  $("#k-mrr").textContent = fmtWon(D.mrr_krw);
+  $("#k-mrr-note").textContent = "요금제 기준 (결제 연동 없음)";
+  $("#k-cost").textContent = fmtWon(D.ai_cost.total_krw);
+  $("#k-cost-note").textContent = D.mrr_krw ? `매출 대비 ${(D.ai_cost.total_krw / D.mrr_krw * 100).toFixed(1)}%` : D.ai_cost.month;
+
+  renderInbox(); renderClients(); renderStaff(); renderSchedule(); renderTasks(); renderFeed();
+  const sel = $("#plan-select");
+  if (!sel.options.length) sel.innerHTML = Object.entries(D.company.plans).map(([k, p]) => `<option value="${esc(k)}">${esc(p.label)}</option>`).join("");
+}
+
+function itemBtn(i) {
+  const [lv, pl] = PRI[i.priority] || PRI.normal;
+  return `<button type="button" data-item="${esc(i.id)}" aria-pressed="${S.sel === i.id}">
+    <span class="t">${esc(i.title)}</span>
+    <span class="m">${status(lv, pl)}<span>${esc(S.data.inbox_kinds[i.kind])}</span>${i.client_name ? `<span>${esc(i.client_name)}</span>` : ""}${i.needs_attention ? status("warning", "검토 미통과") : ""}${i.status !== "pending" ? `<span>${i.status === "approved" ? "승인" : "반려"}</span>` : ""}<span>${esc(i.created_at.slice(5, 16).replace("T", " "))}</span></span>
+  </button>`;
+}
+function renderInbox() {
+  const D = S.data;
+  $("#inbox-count").textContent = `${D.inbox.length}건`;
+  $("#inbox").innerHTML = D.inbox.length ? D.inbox.map(itemBtn).join("") : `<div class="empty">승인 대기 항목이 없습니다.</div>`;
+  $("#decided").innerHTML = D.recent_decisions.length ? D.recent_decisions.map(itemBtn).join("") : `<div class="empty">없음</div>`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("button[data-item]"); if (b) { S.editing = false; openItem(b.dataset.item); } });
+
+async function openItem(id, quiet = false) {
+  S.sel = id;
+  document.querySelectorAll("button[data-item]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.item === id));
+  let it;
+  try { it = await api(`/inbox/${id}`); } catch (e) { if (!quiet) toast(e.message); return; }
+  S.item = it;
+  const m = it.meta || {}, kind = S.data.inbox_kinds[it.kind], pending = it.status === "pending";
+  let h = `<div class="head"><h2>${esc(it.title)}</h2><span class="pill">${esc(kind)}</span></div>
+    <p class="desc">${it.client_name ? esc(it.client_name) + " · " : ""}작성: ${esc(it.prepared_by.map((r) => ROLE[r] || r).join(" → ") || "-")}${m.mode === "template" ? " · 정형 모드" : ""}${m.reason ? " · 사유: " + esc(m.reason) : ""}</p>`;
+  if (m.review && m.review.verdict !== "n/a") {
+    const ok = m.review.verdict === "approve";
+    h += `<div class="box">${status(ok ? "good" : "warning", ok ? "검토자 통과" : "검토자 수정 요청 (재작성 한도 도달)")} ${esc(m.review.summary || "")}
+      ${(m.review.issues || []).length ? `<ul>${m.review.issues.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
+  }
+  if ((m.checks || []).length) h += `<div class="box"><b>규칙 점검</b><ul>${m.checks.map((c) => `<li>${status(c.level === "error" ? "critical" : "warning", c.level === "error" ? "오류" : "확인")} ${esc(c.text)}</li>`).join("")}</ul></div>`;
+  else if (it.kind === "report") h += `<div class="box">${status("good", "규칙 점검 통과")}</div>`;
+  if (m.owner_feedback) h += `<div class="box"><b>지난 반려 피드백</b><br>${esc(m.owner_feedback)}</div>`;
+  if (m.analyst_memo) h += `<details><summary>애널리스트 분석 메모</summary><div class="doc box">${md(m.analyst_memo)}</div></details>`;
+  if (it.kind === "escalation") h += `<div class="box"><b>고객 질문</b><br>${esc(m.question || "")}</div><p class="desc" style="margin-top:8px">고객지원 매니저 요약</p>`;
+  h += `<div id="body-view" class="doc">${md(it.body)}</div>`;
+  if (pending && it.kind === "report") {
+    h += `<textarea id="body-edit" class="big" hidden aria-label="리포트 본문 편집">${esc(it.body)}</textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="act-approve" type="button">승인하고 고객에게 발송</button>
+        <button class="btn" id="act-edit" type="button">본문 수정</button>
+      </div>
+      <details><summary>반려</summary>
+        <textarea id="fb" class="mid" placeholder="무엇을 고칠지 적으면 리포트 작성자가 반영해 다시 씁니다. 예: 엔화 헤지 권고를 더 구체적으로, 표는 하나로 줄여 주세요"></textarea>
+        <div class="row"><label class="switch"><input type="checkbox" id="redraft" checked ${S.data.ai_enabled ? "" : "disabled"}> 피드백 반영해 다시 쓰기</label>
+        <button class="btn" id="act-reject" type="button">반려</button></div>
+      </details>`;
+  } else if (pending && it.kind === "escalation") {
+    h += `<label class="f" style="margin-top:12px">고객에게 보낼 답변<textarea id="reply" class="mid"></textarea></label>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="act-reply" type="button">답변 보내기</button><button class="btn" id="act-reject" type="button">답변 없이 닫기</button></div>`;
+  } else if (pending) {
+    h += `<div class="row" style="margin-top:12px"><button class="btn primary" id="act-approve" type="button">확인함</button></div>`;
+  } else {
+    h += `<div class="box">${it.status === "approved" ? status("good", "승인됨") : status("neutral", "반려됨")} ${esc((it.decided_at || "").slice(0, 16).replace("T", " "))} ${esc(it.decision_note || "")}</div>`;
+  }
+  $("#detail").innerHTML = h;
+  const on = (sel, fn) => { const el = $(sel); if (el) el.addEventListener("click", fn); };
+  on("#act-edit", () => {
+    S.editing = !S.editing;
+    $("#body-edit").hidden = !S.editing; $("#body-view").hidden = S.editing;
+    $("#act-edit").textContent = S.editing ? "미리보기" : "본문 수정";
+    if (!S.editing) $("#body-view").innerHTML = md($("#body-edit").value);
+  });
+  on("#act-approve", () => decide("approve", it.kind === "report" ? { body: $("#body-edit") ? $("#body-edit").value : undefined } : {}));
+  on("#act-reply", () => decide("approve", { body: $("#reply").value }));
+  on("#act-reject", () => decide("reject", { feedback: $("#fb") ? $("#fb").value : "", redraft: $("#redraft") ? $("#redraft").checked : false }));
+}
+
+async function decide(action, body) {
+  if (action === "approve" && S.item.kind === "report" && !confirm(`'${S.item.title}'을(를) ${S.item.client_name}에 발송할까요?`)) return;
+  try {
+    let r = await api(`/inbox/${S.item.id}/${action}`, { method: "POST", body });
+    if (action === "approve") toast(S.item.kind === "report" ? "고객 포털에 게시했습니다" : "처리했습니다");
+    else toast(r.redraft_task ? "반려했습니다. 리포트 작성자가 다시 씁니다" : "반려했습니다");
+  } catch (e) {
+    if (action === "approve" && /'!'/.test(e.message) && confirm(`${e.message}\n\n그래도 발송할까요?`)) {
+      try { await api(`/inbox/${S.item.id}/approve`, { method: "POST", body: { ...body, note: "! 규칙 점검 무시하고 발송" } }); toast("발송했습니다"); }
+      catch (e2) { toast(e2.message, 4000); return; }
+    } else { toast(e.message, 4000); return; }
+  }
+  S.editing = false; S.sel = null;
+  $("#detail").innerHTML = `<div class="empty">처리했습니다. 다음 항목을 고르세요.</div>`;
+  load();
+}
+
+function limitStatus(p) {
+  if (p == null) return `<span class="sub">한도 미설정</span>`;
+  if (p >= 100) return status("critical", `${p}% 초과`);
+  if (p >= 80) return status("warning", `${p}%`);
+  return status("good", `${p}%`);
+}
+function renderClients() {
+  const D = S.data, plans = D.company.plans;
+  $("#tbl-clients").innerHTML = `<thead><tr><th>고객사</th><th>요금제</th><th class="num">헤지 후 순노출</th><th class="num">VaR</th><th>한도 대비</th><th class="num">포지션</th><th>최근 리포트</th><th></th></tr></thead><tbody>` +
+    (D.clients.length ? D.clients.map((c) => `<tr>
+      <td>${esc(c.name)}<div class="sub">${esc(c.id)}${c.sample_data ? " · 샘플 환율" : ""}</div></td>
+      <td><select data-plan="${esc(c.id)}" aria-label="${esc(c.name)} 요금제">${Object.entries(plans).map(([k, p]) => `<option value="${esc(k)}" ${k === c.plan ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></td>
+      <td class="num">${fmtWon(c.net_krw)}</td><td class="num">${fmtWon(c.var_krw)}</td><td>${c.error ? status("critical", "오류") : limitStatus(c.var_to_limit_pct)}</td>
+      <td class="num">${c.positions ?? 0}</td><td>${esc((c.last_report || "–").slice(0, 10))}</td>
+      <td><button class="btn small" data-report="${esc(c.id)}" type="button" ${c.positions ? "" : "disabled"}>리포트 작성 지시</button> <button class="btn small" data-token="${esc(c.id)}" type="button">토큰 재발급</button></td>
+    </tr>`).join("") : `<tr><td colspan="8" class="empty">아래에서 첫 고객사를 추가하세요.</td></tr>`) + "</tbody>";
+}
+document.addEventListener("change", async (e) => {
+  const s = e.target.closest("select[data-plan]");
+  if (!s) return;
+  try { await api(`/clients/${s.dataset.plan}`, { method: "POST", body: { plan: s.value } }); toast("요금제를 바꿨습니다"); load(); } catch (err) { toast(err.message); }
+});
+document.addEventListener("click", async (e) => {
+  const r = e.target.closest("button[data-report]"), t = e.target.closest("button[data-token]");
+  if (r) {
+    r.disabled = true;
+    try { await api(`/clients/${r.dataset.report}/report`, { method: "POST", body: { reason: "대표 지시" } }); toast("AI 직원에게 리포트 작성을 맡겼습니다"); load(); }
+    catch (err) { toast(err.message, 4000); r.disabled = false; }
+  }
+  if (t && confirm("토큰을 재발급하면 기존 포털 주소는 더 이상 쓸 수 없습니다. 계속할까요?")) {
+    try { const x = await api(`/clients/${t.dataset.token}/token`, { method: "POST" }); showToken(t.dataset.token, x.token); } catch (err) { toast(err.message); }
+  }
+});
+function showToken(id, token) {
+  const url = `${location.origin}/?token=${encodeURIComponent(token)}`;
+  const box = $("#token-box");
+  box.innerHTML = `${status("warning", "지금 한 번만 표시됩니다")} <b>${esc(id)}</b> 고객 포털 주소를 고객에게 안전하게 전달하세요.<div class="token" style="margin-top:6px">${esc(url)}</div>
+    <div class="row" style="margin-top:8px"><button class="btn small" type="button" id="copy-token">복사</button><button class="btn small" type="button" id="hide-token">닫기</button></div>`;
+  box.hidden = false;
+  $("#copy-token").addEventListener("click", async () => { try { await navigator.clipboard.writeText(url); toast("복사했습니다"); } catch (_) { toast("복사하지 못했습니다. 직접 선택해 복사하세요"); } });
+  $("#hide-token").addEventListener("click", () => { box.hidden = true; box.innerHTML = ""; });
+}
+$("#f-client").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target, body = Object.fromEntries(new FormData(f));
+  body.demo = f.demo.checked;
+  try { const r = await api("/clients", { method: "POST", body }); f.reset(); showToken(r.client.id, r.token); load(); } catch (e) { toast(e.message, 4000); }
+});
+
+function renderStaff() {
+  $("#staff").innerHTML = S.data.staff.map((s) => `<div class="box staff" style="margin:0"><div class="name">${esc(s.title)}</div><div class="s">${esc(s.summary)}</div><div class="n">이번 달 ${s.runs_month}회 · ${fmtWon(s.cost_krw)}</div></div>`).join("");
+}
+function renderSchedule() {
+  $("#tbl-schedule").innerHTML = `<thead><tr><th>업무</th><th>주기</th><th>다음 실행</th><th>사용</th><th></th></tr></thead><tbody>` +
+    S.data.schedule.map((j) => `<tr><td class="wrap">${esc(j.label)}</td><td>${esc(j.when)}</td><td>${esc((j.next_run || "–").slice(5, 16).replace("T", " "))}</td>
+      <td><label class="switch"><input type="checkbox" data-job="${esc(j.id)}" ${j.enabled !== false ? "checked" : ""}> ${j.enabled !== false ? "켜짐" : "꺼짐"}</label></td>
+      <td><button class="btn small" data-run="${esc(j.id)}" type="button">지금 실행</button></td></tr>`).join("") + "</tbody>";
+}
+document.addEventListener("change", async (e) => {
+  const c = e.target.closest("input[data-job]");
+  if (!c) return;
+  try { await api(`/schedule/${c.dataset.job}`, { method: "POST", body: { enabled: c.checked } }); load(); } catch (err) { toast(err.message); }
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-run]");
+  if (!b) return;
+  b.disabled = true;
+  try { await api(`/schedule/${b.dataset.run}/run`, { method: "POST" }); toast("업무를 시작했습니다"); load(); } catch (err) { toast(err.message); b.disabled = false; }
+});
+function renderTasks() {
+  const rows = S.data.tasks_recent;
+  $("#tbl-tasks").innerHTML = `<thead><tr><th>업무</th><th>상태</th><th>진행</th><th>시작</th></tr></thead><tbody>` +
+    (rows.length ? rows.map((t) => { const [lv, lb] = TASK_ST[t.status] || TASK_ST.queued; return `<tr><td class="wrap">${esc(t.title)}</td><td>${status(lv, lb)}</td><td class="wrap">${esc(t.status === "failed" ? t.error : t.last_step)}</td><td>${esc(t.created_at.slice(5, 16).replace("T", " "))}</td></tr>`; }).join("")
+      : `<tr><td colspan="4" class="empty">아직 업무가 없습니다.</td></tr>`) + "</tbody>";
+}
+function renderFeed() {
+  const a = S.data.activity;
+  $("#feed").innerHTML = a.length ? a.map((x) => `<li><span class="w">${esc(x.at.slice(5, 16).replace("T", " "))}</span><span><span class="a">${esc(ROLE[x.actor] || x.actor)}</span> ${esc(x.text)}${x.cost_krw ? ` <span class="a">· ${fmtWon(x.cost_krw)}</span>` : ""}</span></li>`).join("") : `<li class="empty">기록이 없습니다.</li>`;
+}
+
+$("#btn-refresh").addEventListener("click", load);
+$("#btn-brief").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  try { await api("/briefing", { method: "POST" }); toast("비서실장이 브리핑을 준비합니다"); setTimeout(load, 800); } catch (err) { toast(err.message); } finally { e.target.disabled = false; }
+});
+$("#btn-theme").addEventListener("click", () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem("fxTheme", root.dataset.theme); } catch (_) {}
+});
+try { const t = localStorage.getItem("fxTheme"); if (t) document.documentElement.dataset.theme = t; } catch (_) {}
+load();
+</script>
+</body>
+</html>
