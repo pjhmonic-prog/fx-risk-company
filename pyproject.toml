@@ -14,9 +14,11 @@ dev = ["pytest>=8"]
 
 [project.scripts]
 fxagent = "fxagent.cli:main"
+fxcompany = "fxagent.company.cli:main"
 
 [tool.setuptools]
-packages = ["fxagent"]
+packages = ["fxagent", "fxagent.company"]
 
 [tool.setuptools.package-data]
 fxagent = ["static/*.html"]
+"fxagent.company" = ["static/*.html"]

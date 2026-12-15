@@ -11,7 +11,7 @@ import anthropic
 from .service import FXService
 from .tools import make_tools
 
-MODEL = os.environ.get("FXAGENT_MODEL", "claude-opus-5")
+MODEL = os.environ.get("FXAGENT_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("FXAGENT_EFFORT", "high")
 
 # 도구 예외는 러너가 is_error 결과로 모델에 돌려주므로 콘솔 트레이스백은 숨긴다.
@@ -39,13 +39,28 @@ SYSTEM_PROMPT = """당신은 한국 중소기업의 재무 담당자를 돕는 �
 용어 규칙: 순노출이 +이면 외화 순유입(원화 약세 시 이익), -이면 순유출(원화 약세 시 손실)입니다."""
 
 
+READ_ONLY_TOOLS = {
+    "get_fx_rates", "get_market_summary", "list_positions", "get_exposure_report", "calculate_var",
+    "run_stress_test", "compare_hedge_instruments", "recommend_hedge_plan", "get_settings",
+}
+
+
 class FXAgent:
-    def __init__(self, svc: FXService, client: anthropic.Anthropic | None = None, verbose: bool = True):
+    """도구를 쓰는 Claude 대화 루프. 시스템 프롬프트와 도구 묶음을 바꿔 다른 역할(AI 직원)로도 쓴다."""
+
+    def __init__(self, svc: FXService, client: anthropic.Anthropic | None = None, verbose: bool = True,
+                 system_prompt: str | None = None, tools: list | None = None, effort: str | None = None,
+                 max_tokens: int = 16000):
         self.svc = svc
         self.client = client or anthropic.Anthropic()
-        self.tools = make_tools(svc)
+        self.tools = tools if tools is not None else make_tools(svc)
+        self.system_prompt = system_prompt or SYSTEM_PROMPT
+        self.effort = effort or EFFORT
+        self.max_tokens = max_tokens
         self.messages: list = []
         self.verbose = verbose
+        self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0,
+                      "cache_creation_input_tokens": 0, "requests": 0}
 
     def ask(self, user_text: str) -> str:
         """사용자 메시지 한 턴을 처리하고 최종 답변 텍스트를 반환. 대화 이력은 유지된다.
@@ -62,12 +77,12 @@ class FXAgent:
         self.messages.append({"role": "user", "content": f"[오늘: {date.today().isoformat()}]\n{user_text}"})
         runner = self.client.beta.messages.tool_runner(
             model=MODEL,
-            max_tokens=16000,
-            system=SYSTEM_PROMPT,
+            max_tokens=self.max_tokens,
+            system=self.system_prompt,
             tools=self.tools,
             messages=list(self.messages),
             thinking={"type": "adaptive"},
-            output_config={"effort": EFFORT},
+            output_config={"effort": self.effort},
             cache_control={"type": "ephemeral"},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
@@ -75,6 +90,7 @@ class FXAgent:
         last = None
         for message in runner:
             last = message
+            self._track(message)
             self.messages.append({"role": "assistant", "content": message.content})
             if self.verbose:
                 for block in message.content:
@@ -92,6 +108,12 @@ class FXAgent:
         if last.stop_reason == "max_tokens":
             text += "\n\n(답변이 길어 중간에 잘렸습니다. '계속'이라고 입력하세요.)"
         return text
+
+    def _track(self, message) -> None:
+        u = getattr(message, "usage", None)
+        self.usage["requests"] += 1
+        for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+            self.usage[k] += int(getattr(u, k, 0) or 0) if u is not None else 0
 
     def reset(self) -> None:
         self.messages = []

@@ -151,7 +151,7 @@ fxagent/
 tests/          계산 로직, 에이전트 루프, Slack 전송, 웹 API 테스트 (로컬 스텁 서버)
 ```
 
-- 모델: `claude-opus-5`(adaptive thinking, effort `high`). `FXAGENT_MODEL`, `FXAGENT_EFFORT` 환경변수로 바꿀 수 있습니다.
+- 모델: `claude-opus-5-5`(adaptive thinking, effort `high`). `FXAGENT_MODEL`, `FXAGENT_EFFORT` 환경변수로 바꿀 수 있습니다.
 - 서버 측 refusal fallback(`fallbacks="default"`)을 켜 두었습니다. 안전 분류기가 요청을 거절하면 API가 대체 모델로 자동 재시도합니다.
 - 시스템 프롬프트와 도구 정의는 고정하고 날짜는 사용자 메시지에 붙여서, 프롬프트 캐시 적중률을 유지합니다.
 

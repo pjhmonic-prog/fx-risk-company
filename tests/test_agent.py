@@ -14,7 +14,7 @@ from fxagent.service import FXService
 
 def _msg(content, stop_reason):
     return {
-        "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5",
+        "id": "msg_test", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
         "content": content, "stop_reason": stop_reason, "stop_sequence": None,
         "usage": {"input_tokens": 10, "output_tokens": 10},
     }
@@ -73,7 +73,7 @@ def test_tool_loop_and_request_shape(svc, monkeypatch):
     assert agent.ask("노출 알려줘") == "USD 순노출은 100,000달러입니다."
 
     first, second = stub.requests[0], stub.requests[1]
-    assert first["body"]["model"] == "claude-opus-5"
+    assert first["body"]["model"] == "claude-opus-5-5"
     assert first["body"]["thinking"] == {"type": "adaptive"}
     assert first["body"]["fallbacks"] == "default"
     assert "server-side-fallback-2026-07-01" in first["beta"]
